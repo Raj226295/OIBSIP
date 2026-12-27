@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowDownWideNarrow, Bell, BellRing, Bike, CalendarDays, Check, CheckCircle2, ChefHat, ChevronDown, Clock3, CreditCard, Eye, Grid2X2, LayoutDashboard, ListFilter, LogOut, MapPin, Menu, Package, PackageCheck, Phone, Plus, Printer, QrCode, RefreshCw, Search, Settings, ShoppingBag, Sofa, Sparkles, Store, Table2, TrendingUp, Truck, Users, Utensils, Volume2, X, Navigation, LocateFixed, UserRound, ClipboardCheck } from 'lucide-react'
+import { ArrowDownWideNarrow, Bell, BellRing, Bike, CalendarDays, Check, CheckCircle2, ChefHat, ChevronDown, Clock3, ConciergeBell, CreditCard, Eye, Grid2X2, LayoutDashboard, ListFilter, LogOut, MapPin, Menu, Package, PackageCheck, Phone, Plus, Printer, QrCode, RefreshCw, Search, Settings, ShoppingBag, Sofa, Sparkles, Store, Table2, TrendingUp, Truck, Users, Utensils, Volume2, X, Navigation, LocateFixed, UserRound, ClipboardCheck } from 'lucide-react'
 import './AdminDashboard.css'
 import { apiRequest } from './lib/api.js'
 import './AdminClay.css'
@@ -9,21 +9,23 @@ import MenuManagementPage from './MenuManagementPage'
 import CategoriesManagementPage from './CategoriesManagementPage'
 import TableManagementPage from './TableManagementPage'
 import CustomersManagementPage from './CustomersManagementPage'
+import WaiterRequestsPage from './WaiterRequestsPage'
 import PaymentManagementPage from './PaymentManagementPage'
 import AnimatedCounter from './AnimatedCounter'
 import ReportsAnalyticsPage from './ReportsAnalyticsPage'
 import SettingsManagementPage from './SettingsManagementPage'
 
-const nav = [['Dashboard', LayoutDashboard], ['Live Orders', ShoppingBag], ['Menu Management', Utensils], ['Categories', Grid2X2], ['Table Management', Table2], ['Customers', Users], ['Delivery Management', Truck], ['Payments', CreditCard], ['Reports & Analytics', TrendingUp], ['Settings', Settings]]
+const nav = [['Dashboard', LayoutDashboard], ['Live Orders', ShoppingBag], ['Menu Management', Utensils], ['Categories', Grid2X2], ['Table Management', Table2], ['Customers', Users], ['Waiter Requests', ConciergeBell], ['Delivery Management', Truck], ['Payments', CreditCard], ['Reports & Analytics', TrendingUp], ['Settings', Settings]]
 const img = (id) => String(id || '').startsWith('http') ? id : `https://images.unsplash.com/${id}?auto=format&fit=crop&w=120&q=80`
 const formatApiOrder = (order) => {
   const status = ({ placed: 'New', pending_payment: 'New', accepted: 'Accepted', preparing: 'Preparing', ready_to_serve: 'Ready', out_for_delivery: 'Out for Delivery', delivered: 'Delivered', completed: 'Completed', cancelled: 'Cancelled' })[order.orderStatus] || 'New'
   const type = order.orderType === 'dine_in' ? 'Dine-in' : 'Delivery'
   const address = order.deliveryAddress || {}
+  const customer = order.customer || {}
   const place = type === 'Dine-in' ? `Table ${order.tableNumber || '—'}` : [address.house, address.street, address.city, address.pincode].filter(Boolean).join(', ')
   const ageSeconds = Math.max(0, Math.floor((Date.now() - new Date(order.createdAt).getTime()) / 1000))
   const age = ageSeconds < 60 ? `${ageSeconds} sec ago` : ageSeconds < 3600 ? `${Math.floor(ageSeconds / 60)} mins ago` : `${Math.floor(ageSeconds / 3600)} hrs ago`
-  return { ...order, id: order.orderId, type, place, customerName: address.fullName || '', phone: address.phone || '', address: place, age, lineItems: order.items || [], items: order.adminDisplayItems || order.items.map((item) => `${item.quantity} × ${item.name}`).join(', '), price: order.total, image: order.items[0]?.image || 'photo-1579751626657-72bc17010498', status }
+  return { ...order, id: order.orderId, type, place, customerName: address.fullName || customer.fullName || '', phone: address.phone || customer.phone || '', email: customer.email || '', address: place, age, lineItems: order.items || [], items: order.adminDisplayItems || order.items.map((item) => `${item.quantity} × ${item.name}`).join(', '), price: order.total, image: order.items[0]?.image || 'photo-1579751626657-72bc17010498', status }
 }
 const kotItemImage = (_name, fallback) => img(fallback || 'photo-1579751626657-72bc17010498')
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
@@ -278,13 +280,15 @@ export default function AdminDashboard({ onLogout }) {
   const [tables, setTables] = useState([])
   useEffect(() => {
     let active = true
-    apiRequest('/admin/orders?limit=250').then(({ orders: rows }) => {
+    const loadOrders = () => apiRequest('/admin/orders?limit=250').then(({ orders: rows }) => {
       if (!active) return
       setOrders(rows.map(formatApiOrder))
       setDatabaseReady(true)
     }).catch((error) => { if (active && error.message.includes('Admin session')) onLogout() })
+    loadOrders()
+    const refreshTimer = window.setInterval(loadOrders, 15000)
     apiRequest('/admin/tables').then(({ tables: rows }) => { if (active) setTables(rows) }).catch(() => {})
-    return () => { active = false }
+    return () => { active = false; window.clearInterval(refreshTimer) }
   }, [onLogout])
   const [mobileOpen, setMobileOpen] = useState(false)
   const [range, setRange] = useState('Today')
@@ -334,13 +338,13 @@ export default function AdminDashboard({ onLogout }) {
   return <div className="admin-dashboard" data-theme={appearance.theme} style={{ '--admin-accent': appearance.primaryColor }}>
     <aside className={`admin-sidebar ${mobileOpen ? 'open' : ''}`}>
       <div className="admin-brand"><span className="admin-logo-mark"><img src="/admin-logo.png" alt="" /></span><div><strong>Tasty <i>Bites</i></strong><small>Restaurant Admin</small></div><button className="admin-close" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X /></button></div>
-      <nav>{nav.map(([label, Icon]) => <button key={label} className={section === label ? 'selected' : ''} onClick={() => { setSection(label); setMobileOpen(false) }}><Icon size={19} /><span>{label}</span>{label === 'Live Orders' && <b className="nav-count">5</b>}</button>)}</nav>
+      <nav>{nav.map(([label, Icon]) => <button key={label} className={section === label ? 'selected' : ''} onClick={() => { setSection(label); setMobileOpen(false) }}><Icon size={19} /><span>{label}</span>{label === 'Live Orders' && orders.filter((order) => ['New', 'Accepted', 'Preparing'].includes(order.status)).length > 0 && <b className="nav-count">{orders.filter((order) => ['New', 'Accepted', 'Preparing'].includes(order.status)).length}</b>}</button>)}</nav>
       <button className="sidebar-logout-button" onClick={onLogout}><LogOut size={19}/><span>Logout</span></button>
     </aside>
     {mobileOpen && <button className="admin-scrim" onClick={() => setMobileOpen(false)} aria-label="Close navigation" />}
     <main className="admin-main">
       <header className="admin-topbar"><button className="admin-menu-toggle" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu /></button><label className="admin-search"><Search size={19} /><input placeholder="Search orders, menu, customers..." /></label><div className="admin-profile"><button className="notification" aria-label="Notifications"><Bell size={21} /><b>3</b></button><div className="avatar admin-avatar">RV</div><span><strong>Raj Vardhan</strong><small>Admin</small></span><button className="profile-chevron" aria-label="Profile menu"><ChevronDown size={17} /></button><button className="logout-button" onClick={onLogout} title="Logout"><LogOut size={18} /></button></div></header>
-      <div className={`admin-content ${['Live Orders', 'Delivery Management', 'Settings'].includes(section) ? 'live-orders-content' : ''}`}>{section === 'Live Orders' ? <LiveOrdersPage orders={orders} onAdvance={advance} onEditItems={editOrderItems} onRefresh={refreshOrders}/> : section === 'Delivery Management' ? <DeliveryManagementPage orders={orders} onAdvance={advance} onAssign={assignRider} onCreate={(order) => setOrders(current => [order, ...current])}/> : section === 'Menu Management' ? <MenuManagementPage/> : section === 'Categories' ? <CategoriesManagementPage/> : section === 'Table Management' ? <TableManagementPage/> : section === 'Customers' ? <CustomersManagementPage orders={orders}/> : section === 'Payments' ? <PaymentManagementPage/> : section === 'Reports & Analytics' ? <ReportsAnalyticsPage orders={orders}/> : section === 'Settings' ? <SettingsManagementPage onAppearanceChange={updateAppearance} onResetData={() => { setOrders([]); setTables([]); setAppearance({ primaryColor: '#ff6900', theme: 'light' }); setSection('Dashboard') }}/> : <><div className="admin-page-heading"><div><p>{new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p><h1>{title}</h1></div></div>
+      <div className={`admin-content ${['Live Orders', 'Delivery Management', 'Settings'].includes(section) ? 'live-orders-content' : ''}`}>{section === 'Live Orders' ? <LiveOrdersPage orders={orders} onAdvance={advance} onEditItems={editOrderItems} onRefresh={refreshOrders}/> : section === 'Waiter Requests' ? <WaiterRequestsPage/> : section === 'Delivery Management' ? <DeliveryManagementPage orders={orders} onAdvance={advance} onAssign={assignRider} onCreate={(order) => setOrders(current => [order, ...current])}/> : section === 'Menu Management' ? <MenuManagementPage/> : section === 'Categories' ? <CategoriesManagementPage/> : section === 'Table Management' ? <TableManagementPage/> : section === 'Customers' ? <CustomersManagementPage/> : section === 'Payments' ? <PaymentManagementPage/> : section === 'Reports & Analytics' ? <ReportsAnalyticsPage orders={orders}/> : section === 'Settings' ? <SettingsManagementPage onAppearanceChange={updateAppearance} onResetData={() => { setOrders([]); setTables([]); setAppearance({ primaryColor: '#ff6900', theme: 'light' }); setSection('Dashboard') }}/> : <><div className="admin-page-heading"><div><p>{new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p><h1>{title}</h1></div></div>
         <section className="stat-grid">
           {[[ShoppingBag, summaryOrders.length, 'Total Orders', 'orange'], [Sofa, dineInCount, 'Dine-in Orders', 'green'], [Bike, deliveryCount, 'Delivery Orders', 'blue'], [CreditCard, totalRevenue, 'Revenue Today', 'pink']].map(([Icon, value, label, tone]) => <article className="stat-card glass" key={label}><span className={`stat-icon ${tone}`}><Icon size={28} /></span><div className="stat-copy"><strong><AnimatedCounter value={value} prefix={label === 'Revenue Today' ? '₹' : ''} minWidthCh={label === 'Revenue Today' ? 8 : 3}/></strong><span>{label}</span></div><div className="stat-growth"><small>{databaseReady ? 'From database' : 'Connecting…'}</small></div></article>)}
         </section>

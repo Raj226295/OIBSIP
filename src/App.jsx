@@ -307,6 +307,8 @@ function App() {
 
   const enterAdminDashboard = (remember, result) => {
     const storage = remember ? window.localStorage : window.sessionStorage
+    window.localStorage.removeItem('tastyCustomerToken')
+    window.sessionStorage.removeItem('tastyCustomerToken')
     window.localStorage.removeItem('tastyAdminToken')
     window.sessionStorage.removeItem('tastyAdminToken')
     storage.setItem('tastyAdminToken', result.token)
@@ -344,10 +346,13 @@ function App() {
 
   const enterCustomerMenu = (result, remember) => {
     if (result.role === 'admin') { enterAdminDashboard(remember, result); return }
+    window.localStorage.removeItem('tastyAdminToken')
+    window.sessionStorage.removeItem('tastyAdminToken')
     window.localStorage.removeItem('tastyCustomerToken')
     window.sessionStorage.removeItem('tastyCustomerToken')
     ;(remember ? window.localStorage : window.sessionStorage).setItem('tastyCustomerToken', result.token)
     navigateToCustomerPage('menu')
+    if (result.created) setNotice(result.emailSent ? 'Account created. Verification email sent; you are signed in.' : 'Account created and signed in. Verification email needs SMTP setup.')
   }
 
   const submitSupportMessage = (event) => {
@@ -402,12 +407,7 @@ function App() {
     window.clearTimeout(waiterTimer.current)
     waiterTimer.current = window.setTimeout(() => setBellRinging(false), 3000)
     setWaiterMessage('')
-    const endpoint = import.meta.env.VITE_WAITER_REQUEST_ENDPOINT
-    if (!endpoint) {
-      setWaiterState('error')
-      setWaiterMessage('Waiter requests are not connected to a backend yet.')
-      return
-    }
+    const endpoint = import.meta.env.VITE_WAITER_REQUEST_ENDPOINT || '/api/waiter-requests'
     if (!qrTableId) {
       setWaiterState('error')
       setWaiterMessage('Table details are missing. Please reopen this menu using your table QR code.')
@@ -547,7 +547,7 @@ function App() {
       const response = await fetch(endpoint, {
         method: 'POST',
         credentials: 'include',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': cancelIdempotencyKeys.current[orderId], 'X-Order-Token': selectedOrder.cancellationToken || '' },
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': cancelIdempotencyKeys.current[orderId], 'X-Order-Token': selectedOrder.cancellationToken || '', ...(customerToken() ? { Authorization: `Bearer ${customerToken()}` } : {}) },
         body: JSON.stringify({ reason: 'Customer requested cancellation' }),
       })
       const result = await response.json().catch(() => ({}))

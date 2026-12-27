@@ -96,6 +96,7 @@ const customerSchema = new Schema({
   role: { type: String, enum: ['customer'], default: 'customer', immutable: true },
   active: { type: Boolean, default: true },
   emailVerifiedAt: { type: Date, default: null },
+  emailVerificationSentAt: Date,
   emailVerificationTokenHash: { type: String, default: '' },
   emailVerificationExpiresAt: Date,
   passwordResetTokenHash: { type: String, default: '' },
@@ -114,6 +115,22 @@ const settingsSchema = new Schema({
   value: { type: Schema.Types.Mixed, default: {} },
 }, { timestamps: true, minimize: false })
 
+const reviewSchema = new Schema({
+  productId: { type: Schema.Types.ObjectId, ref: 'Product', required: true, index: true },
+  idempotencyKey: { type: String, unique: true, sparse: true },
+  name: { type: String, required: true, trim: true, maxlength: 100 },
+  rating: { type: Number, required: true, min: 1, max: 5 },
+  comment: { type: String, required: true, trim: true, maxlength: 3000 },
+  photoUrl: { type: String, default: '', maxlength: 700000 },
+}, { timestamps: true })
+reviewSchema.index({ productId: 1, createdAt: -1 })
+
+const waiterRequestSchema = new Schema({
+  tableNumber: { type: String, required: true, trim: true, maxlength: 30, index: true },
+  status: { type: String, enum: ['pending', 'acknowledged', 'completed', 'cancelled'], default: 'pending', index: true },
+  message: { type: String, default: 'Customer requested assistance.', maxlength: 300 },
+}, { timestamps: true })
+
 export const Category = mongoose.models.Category || mongoose.model('Category', categorySchema)
 export const Product = mongoose.models.Product || mongoose.model('Product', productSchema)
 export const Order = mongoose.models.Order || mongoose.model('Order', orderSchema)
@@ -121,4 +138,6 @@ export const Admin = mongoose.models.Admin || mongoose.model('Admin', adminSchem
 export const Customer = mongoose.models.Customer || mongoose.model('Customer', customerSchema)
 export const Table = mongoose.models.Table || mongoose.model('Table', tableSchema)
 export const Settings = mongoose.models.Settings || mongoose.model('Settings', settingsSchema)
+export const Review = mongoose.models.Review || mongoose.model('Review', reviewSchema)
+export const WaiterRequest = mongoose.models.WaiterRequest || mongoose.model('WaiterRequest', waiterRequestSchema)
 export const categoryNames = categories

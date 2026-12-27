@@ -7,7 +7,7 @@ import mongoose from 'mongoose'
 import rateLimit from 'express-rate-limit'
 import bcrypt from 'bcryptjs'
 import { z } from 'zod'
-import { Admin, Category, Customer, Order, Product, Settings, Table, categoryNames } from './models.js'
+import { Admin, Category, Customer, Order, Product, Review, Settings, Table, WaiterRequest, categoryNames } from './models.js'
 import { attachCustomerIfSignedIn, requireAdmin, requireVerifiedCustomer, signCustomerToken, signToken } from './auth.js'
 import { seedDatabase } from './seed.js'
 import { sendAccountEmail } from './email.js'
@@ -22,6 +22,8 @@ app.use(express.json({ limit: '8mb' }))
 
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Too many sign-in attempts. Please try again later.' } })
 const orderLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 40, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Too many orders from this connection. Please contact the restaurant.' } })
+const reviewLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Too many reviews submitted. Please try again later.' } })
+const waiterLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 8, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Please wait before sending another waiter request.' } })
 const customerAuthLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Too many account requests. Please wait a little and try again.' } })
 const productInput = z.object({
   name: z.string().trim().min(2).max(100), category: z.enum(categoryNames), price: z.coerce.number().finite().min(1), basePrice: z.coerce.number().finite().min(1).optional(),
@@ -51,10 +53,33 @@ const jsonProduct = (product) => {
 }
 const jsonOrder = (order) => { const row = order.toObject ? order.toObject() : order; const { cancellationTokenHash: _cancellationTokenHash, ...safe } = row; return { ...safe, id: row.orderId } }
 const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next)
+async function sendVerificationEmail(customer) {
+  const token = crypto.randomBytes(32).toString('hex')
+  customer.emailVerificationTokenHash = crypto.createHash('sha256').update(token).digest('hex')
+  customer.emailVerificationExpiresAt = new Date(Date.now() + 60 * 60 * 1000)
+  customer.emailVerificationSentAt = undefined
+  await customer.save()
+  try {
+    const verifyUrl = new URL('/verify-email', process.env.FRONTEND_URL || 'http://localhost:5174')
+    verifyUrl.searchParams.set('token', token)
+    await sendAccountEmail({ to: customer.email, subject: 'Verify your Tasty Bites account', heading: `Welcome, ${customer.fullName}!`, message: 'Your account is ready. Confirm your email address using the link below. You can already browse the menu and use your account.', actionLabel: 'Verify Email Address', actionUrl: verifyUrl.href, expiry: 'This verification link expires in 1 hour.' })
+    customer.emailVerificationSentAt = new Date()
+    await customer.save()
+    return true
+  } catch (error) {
+    console.warn(`Customer verification email was not sent: ${error.message}`)
+    return false
+  }
+}
 async function findProduct(id) {
   if (/^\d+$/.test(id)) return Product.findOne({ legacyNumericId: Number(id) })
   if (/^[a-f\d]{24}$/i.test(id)) return Product.findById(id)
   return Product.findOne({ seedKey: id })
+}
+async function reviewSummary(productId) {
+  const rows = await Review.aggregate([{ $match: { productId } }, { $group: { _id: '$rating', count: { $sum: 1 } } }])
+  const count = rows.reduce((sum, row) => sum + row.count, 0)
+  return { count, average: count ? Number((rows.reduce((sum, row) => sum + row._id * row.count, 0) / count).toFixed(1)) : 0, distribution: Object.fromEntries([1, 2, 3, 4, 5].map((rating) => [rating, rows.find((row) => row._id === rating)?.count || 0])) }
 }
 
 app.get('/api/health', (req, res) => res.json({ ok: true, database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected' }))
@@ -72,7 +97,7 @@ app.post('/api/auth/login', loginLimiter, asyncRoute(async (req, res) => {
   }
   const customer = await Customer.findOne({ email, active: true })
   if (!customer || !(await bcrypt.compare(input.data.password, customer.passwordHash))) return res.status(401).json({ message: 'Email or password is incorrect.' })
-  if (!customer.emailVerifiedAt) return res.status(403).json({ code: 'EMAIL_NOT_VERIFIED', message: 'Verify your email before signing in.' })
+  if (!customer.emailVerificationSentAt) await sendVerificationEmail(customer)
   customer.lastLoginAt = new Date()
   await customer.save()
   res.json({ role: 'customer', token: signCustomerToken(customer), user: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, role: customer.role } })
@@ -85,14 +110,15 @@ app.post('/api/auth/customer/register', customerAuthLimiter, asyncRoute(async (r
   const input = customerRegisterInput.safeParse(req.body)
   if (!input.success) return res.status(400).json({ message: 'Enter your name, a valid email and phone, and an 8-digit password.' })
   const email = input.data.email.toLowerCase()
-  if (await Customer.exists({ email })) return res.status(409).json({ message: 'An account with this email already exists. Sign in or request a password reset.' })
-  const token = crypto.randomBytes(32).toString('hex')
-  const customer = await Customer.create({ fullName: input.data.fullName, email, phone: input.data.phone, passwordHash: await bcrypt.hash(input.data.password, 12), role: 'customer', emailVerificationTokenHash: crypto.createHash('sha256').update(token).digest('hex'), emailVerificationExpiresAt: new Date(Date.now() + 60 * 60 * 1000) })
-  const verifyUrl = new URL('/verify-email', process.env.FRONTEND_URL || 'http://localhost:5174')
-  verifyUrl.searchParams.set('token', token)
-  try { await sendAccountEmail({ to: customer.email, subject: 'Verify your Tasty Bites account', heading: 'Verify your email address', message: `Hi ${customer.fullName}, confirm your email to activate your Tasty Bites account.`, actionLabel: 'Verify Email', actionUrl: verifyUrl.href, expiry: 'This link expires in 1 hour.' }) }
-  catch (error) { console.error(`Verification email could not be sent: ${error.message}`); return res.status(503).json({ message: 'Your account was created, but we could not send the verification email. Please check the email service settings and try Resend Verification.' }) }
-  res.status(201).json({ created: true, email: customer.email, message: 'Account created. Check your email for a verification link.' })
+  let customer = await Customer.findOne({ email })
+  if (customer?.emailVerifiedAt) return res.status(409).json({ message: 'An account with this email already exists. Sign in or request a password reset.' })
+  const accountFields = { fullName: input.data.fullName, email, phone: input.data.phone, passwordHash: await bcrypt.hash(input.data.password, 12), role: 'customer', active: true, emailVerifiedAt: customer?.emailVerifiedAt || null, emailVerificationTokenHash: customer?.emailVerificationTokenHash || '', emailVerificationExpiresAt: customer?.emailVerificationExpiresAt, emailVerificationSentAt: customer?.emailVerificationSentAt }
+  if (customer) { Object.assign(customer, accountFields); await customer.save() }
+  else customer = await Customer.create(accountFields)
+  const emailSent = await sendVerificationEmail(customer)
+  customer.lastLoginAt = new Date()
+  await customer.save()
+  res.status(201).json({ created: true, emailSent, email: customer.email, token: signCustomerToken(customer), user: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, role: customer.role } })
 }))
 app.post('/api/auth/customer/verify-email', customerAuthLimiter, asyncRoute(async (req, res) => {
   const parsed = z.object({ token: z.string().min(40).max(200) }).strict().safeParse(req.body)
@@ -103,8 +129,9 @@ app.post('/api/auth/customer/verify-email', customerAuthLimiter, asyncRoute(asyn
   customer.emailVerifiedAt = new Date()
   customer.emailVerificationTokenHash = ''
   customer.emailVerificationExpiresAt = undefined
+  customer.emailVerificationSentAt = customer.emailVerificationSentAt || new Date()
   await customer.save()
-  res.json({ verified: true, message: 'Email verified. You can sign in now.' })
+  res.json({ verified: true, token: signCustomerToken(customer), user: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, role: customer.role }, message: 'Email verified. Opening your account now.' })
 }))
 app.post('/api/auth/customer/resend-verification', customerAuthLimiter, asyncRoute(async (req, res) => {
   const parsed = z.object({ email: z.string().email().max(254) }).strict().safeParse(req.body)
@@ -117,8 +144,8 @@ app.post('/api/auth/customer/resend-verification', customerAuthLimiter, asyncRou
     await customer.save()
     const verifyUrl = new URL('/verify-email', process.env.FRONTEND_URL || 'http://localhost:5174')
     verifyUrl.searchParams.set('token', token)
-    try { await sendAccountEmail({ to: customer.email, subject: 'Verify your Tasty Bites account', heading: 'Verify your email address', message: `Hi ${customer.fullName}, use this link to activate your account.`, actionLabel: 'Verify Email', actionUrl: verifyUrl.href, expiry: 'This link expires in 1 hour.' }) }
-    catch (error) { console.error(`Verification email could not be sent: ${error.message}`) }
+    try { await sendAccountEmail({ to: customer.email, subject: 'Verify your Tasty Bites account', heading: 'Verify your email address', message: `Hi ${customer.fullName}, use this link to confirm your email address.`, actionLabel: 'Verify Email', actionUrl: verifyUrl.href, expiry: 'This link expires in 1 hour.' }); customer.emailVerificationSentAt = new Date(); await customer.save() }
+    catch (error) { if (process.env.NODE_ENV === 'production') console.error(`Verification email could not be sent: ${error.message}`); else return res.json({ sent: true, message: 'Open the local verification link below.', developmentLink: verifyUrl.href }) }
   }
   res.json({ sent: true, message: 'If an unverified account exists for that address, a verification email is on its way.' })
 }))
@@ -127,7 +154,7 @@ app.post('/api/auth/customer/login', customerAuthLimiter, asyncRoute(async (req,
   if (!input.success) return res.status(400).json({ message: 'Enter a valid email and password.' })
   const customer = await Customer.findOne({ email: input.data.email.toLowerCase(), active: true })
   if (!customer || !(await bcrypt.compare(input.data.password, customer.passwordHash))) return res.status(401).json({ message: 'Email or password is incorrect.' })
-  if (!customer.emailVerifiedAt) return res.status(403).json({ code: 'EMAIL_NOT_VERIFIED', message: 'Verify your email before signing in.' })
+  if (!customer.emailVerificationSentAt) await sendVerificationEmail(customer)
   customer.lastLoginAt = new Date()
   await customer.save()
   res.json({ token: signCustomerToken(customer), user: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, role: customer.role } })
@@ -149,7 +176,7 @@ app.post('/api/auth/customer/forgot-password', customerAuthLimiter, asyncRoute(a
     const resetUrl = new URL('/reset-password', process.env.FRONTEND_URL || 'http://localhost:5174')
     resetUrl.searchParams.set('token', token)
     try { await sendAccountEmail({ to: customer.email, subject: 'Reset your Tasty Bites password', heading: 'Reset your password', message: `Hi ${customer.fullName}, use this secure link to choose a new password.`, actionLabel: 'Reset Password', actionUrl: resetUrl.href, expiry: 'This link expires in 30 minutes.' }) }
-    catch (error) { console.error(`Password reset email could not be sent: ${error.message}`) }
+    catch (error) { if (process.env.NODE_ENV === 'production') console.error(`Password reset email could not be sent: ${error.message}`); else return res.json({ sent: true, message: 'Open the local password reset link below.', developmentLink: resetUrl.href }) }
   }
   res.json({ sent: true, message: 'If a verified account exists for that address, a password reset link is on its way.' })
 }))
@@ -188,6 +215,40 @@ app.get('/api/products/:id', asyncRoute(async (req, res) => {
   const product = await findProduct(req.params.id)
   if (!product || !product.active) return res.status(404).json({ message: 'Pizza not found.' })
   res.json({ product: jsonProduct(product) })
+}))
+app.get('/api/products/:id/reviews', asyncRoute(async (req, res) => {
+  const product = await findProduct(req.params.id)
+  if (!product || !product.active) return res.status(404).json({ message: 'Pizza not found.' })
+  const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 2))
+  const offset = Math.max(0, Number(req.query.offset) || 0)
+  const filter = { productId: product._id }
+  const sort = req.query.sort === 'highest' ? { rating: -1, createdAt: -1 } : { createdAt: -1 }
+  const [reviews, count, summaryRows] = await Promise.all([Review.find(filter).sort(sort).skip(offset).limit(limit).lean(), Review.countDocuments(filter), Review.aggregate([{ $match: { productId: product._id } }, { $group: { _id: '$rating', count: { $sum: 1 } } }])])
+  const distribution = Object.fromEntries([1, 2, 3, 4, 5].map((rating) => [rating, summaryRows.find((row) => row._id === rating)?.count || 0]))
+  res.json({ reviews: reviews.map((review) => ({ ...review, id: String(review._id) })), total: count, hasMore: offset + reviews.length < count, summary: { count, average: count ? Number((summaryRows.reduce((sum, row) => sum + row._id * row.count, 0) / count).toFixed(1)) : 0, distribution } })
+}))
+app.post('/api/products/:id/reviews', reviewLimiter, asyncRoute(async (req, res) => {
+  const product = await findProduct(req.params.id)
+  if (!product || !product.active) return res.status(404).json({ message: 'Pizza not found.' })
+  const input = z.object({ name: z.string().trim().min(2).max(100), rating: z.coerce.number().int().min(1).max(5), comment: z.string().trim().min(3).max(3000), photoUrl: z.string().max(700000).optional().default('') }).strict().safeParse(req.body)
+  if (!input.success) return res.status(400).json({ message: input.error.issues[0]?.message || 'Review details are invalid.' })
+  const idempotencyKey = String(req.get('Idempotency-Key') || '').slice(0, 160) || undefined
+  if (idempotencyKey) {
+    const existing = await Review.findOne({ idempotencyKey })
+    if (existing) return res.status(200).json({ review: { ...existing.toObject(), id: existing.id }, summary: await reviewSummary(product._id) })
+  }
+  const review = await Review.create({ ...input.data, productId: product._id, idempotencyKey })
+  const summary = await reviewSummary(product._id)
+  await Product.updateOne({ _id: product._id }, { $set: { rating: summary.average || 0, reviewCount: summary.count } })
+  res.status(201).json({ review: { ...review.toObject(), id: review.id }, summary })
+}))
+app.post('/api/waiter-requests', waiterLimiter, asyncRoute(async (req, res) => {
+  const input = z.object({ tableId: z.union([z.string(), z.number()]).transform(String).pipe(z.string().trim().min(1).max(30)) }).strict().safeParse(req.body)
+  if (!input.success) return res.status(400).json({ message: 'A valid table QR code is required.' })
+  const table = await Table.findOne({ number: input.data.tableId }) || (/^[a-f\d]{24}$/i.test(input.data.tableId) ? await Table.findById(input.data.tableId) : null)
+  if (!table) return res.status(404).json({ message: 'That table could not be found. Please reopen this menu from its table QR code.' })
+  const request = await WaiterRequest.create({ tableNumber: table.number })
+  res.status(201).json({ request: { id: request.id, tableNumber: request.tableNumber, status: request.status, createdAt: request.createdAt } })
 }))
 app.post('/api/admin/products', requireAdmin, asyncRoute(async (req, res) => {
   const input = productInput.safeParse(req.body)
@@ -228,7 +289,7 @@ app.put('/api/admin/settings', requireAdmin, asyncRoute(async (req, res) => {
   res.json({ settings: result.value })
 }))
 app.post('/api/admin/reset', requireAdmin, asyncRoute(async (req, res) => {
-  await Promise.all([Order.deleteMany({}), Product.deleteMany({}), Table.deleteMany({}), Settings.deleteMany({}), Category.deleteMany({})])
+  await Promise.all([Order.deleteMany({}), Review.deleteMany({}), WaiterRequest.deleteMany({}), Product.deleteMany({}), Table.deleteMany({}), Settings.deleteMany({}), Category.deleteMany({})])
   await seedDatabase()
   res.json({ reset: true })
 }))
@@ -291,27 +352,64 @@ app.post('/api/orders', orderLimiter, attachCustomerIfSignedIn, asyncRoute(async
 app.get('/api/admin/orders', requireAdmin, asyncRoute(async (req, res) => {
   const limit = Math.min(250, Math.max(1, Number(req.query.limit || 100)))
   const rows = await Order.find().select('-cancellationTokenHash').sort({ createdAt: -1 }).limit(limit).lean()
-  res.json({ orders: rows.map((order) => ({ ...order, id: order.orderId })) })
+  const accountIds = [...new Set(rows.map((order) => String(order.customerId || '')).filter(Boolean))]
+  const accounts = await Customer.find({ _id: { $in: accountIds } }).select('_id fullName email phone').lean()
+  const accountsById = new Map(accounts.map((account) => [String(account._id), { fullName: account.fullName, email: account.email, phone: account.phone }]))
+  res.json({ orders: rows.map((order) => ({ ...order, id: order.orderId, customer: accountsById.get(String(order.customerId || '')) || null })) })
+}))
+app.get('/api/admin/customers', requireAdmin, asyncRoute(async (req, res) => {
+  const accounts = await Customer.find().select('_id fullName email phone active emailVerifiedAt createdAt lastLoginAt').sort({ createdAt: -1 }).limit(1000).lean()
+  const customerIds = accounts.map((customer) => customer._id)
+  const orders = await Order.find({ customerId: { $in: customerIds } }).select('-cancellationTokenHash').sort({ createdAt: -1 }).limit(5000).lean()
+  const ordersByCustomer = new Map()
+  for (const order of orders) {
+    const key = String(order.customerId)
+    const history = ordersByCustomer.get(key) || []
+    history.push({ id: order.orderId, orderId: order.orderId, orderType: order.orderType, type: order.orderType === 'delivery' ? 'Home Delivery' : 'Dine-in', place: order.orderType === 'delivery' ? [order.deliveryAddress?.house, order.deliveryAddress?.street, order.deliveryAddress?.city, order.deliveryAddress?.pincode].filter(Boolean).join(', ') : `Table ${order.tableNumber || '—'}`, deliveryAddress: order.deliveryAddress, items: order.items.map((item) => `${item.quantity} × ${item.name}`).join(', '), total: order.total, status: order.orderStatus, createdAt: order.createdAt })
+    ordersByCustomer.set(key, history)
+  }
+  res.json({ customers: accounts.map((customer) => ({ id: String(customer._id), name: customer.fullName, fullName: customer.fullName, email: customer.email, phone: customer.phone, status: !customer.active ? 'Inactive' : customer.emailVerifiedAt ? 'Active' : 'New', emailVerified: Boolean(customer.emailVerifiedAt), joined: customer.createdAt, lastLoginAt: customer.lastLoginAt || null, orders: ordersByCustomer.get(String(customer._id)) || [] })) })
+}))
+app.get('/api/admin/waiter-requests', requireAdmin, asyncRoute(async (req, res) => {
+  const rows = await WaiterRequest.find().sort({ createdAt: -1 }).limit(250).lean()
+  res.json({ requests: rows.map((row) => ({ ...row, id: String(row._id) })) })
+}))
+app.patch('/api/admin/waiter-requests/:id', requireAdmin, asyncRoute(async (req, res) => {
+  const input = z.object({ status: z.enum(['pending', 'acknowledged', 'completed', 'cancelled']) }).strict().safeParse(req.body)
+  if (!input.success) return res.status(400).json({ message: 'Choose a valid waiter request status.' })
+  const request = await WaiterRequest.findByIdAndUpdate(req.params.id, input.data, { new: true, runValidators: true })
+  if (!request) return res.status(404).json({ message: 'Waiter request not found.' })
+  res.json({ request: { ...request.toObject(), id: request.id } })
 }))
 app.get('/api/admin/payments', requireAdmin, asyncRoute(async (req, res) => {
   const orders = await Order.find().sort({ createdAt: -1 }).limit(250).lean()
-  const payments = orders.map((order) => ({ id: order.orderId, orderId: order.orderId, name: order.deliveryAddress?.fullName || (order.orderType === 'dine_in' ? `Table ${order.tableNumber || '—'}` : 'Delivery customer'), phone: order.deliveryAddress?.phone || '', amount: order.total, method: ({ upi: 'UPI', pay_at_counter: 'Cash', payment_later: 'Cash' })[order.paymentMethod] || 'Other', status: ({ pending: 'Pending', paid: 'Success', failed: 'Failed', refunded: 'Refunded' })[order.paymentStatus] || 'Pending', time: new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), createdAt: order.createdAt, ref: order.paymentReference || '—', items: order.items.map((item) => `${item.name} × ${item.quantity}`).join(', ') }))
+  const accountIds = [...new Set(orders.map((order) => String(order.customerId || '')).filter(Boolean))]
+  const accounts = await Customer.find({ _id: { $in: accountIds } }).select('_id fullName email phone').lean()
+  const accountsById = new Map(accounts.map((account) => [String(account._id), account]))
+  const payments = orders.map((order) => { const account = accountsById.get(String(order.customerId || '')); return { id: order.orderId, orderId: order.orderId, name: order.deliveryAddress?.fullName || account?.fullName || (order.orderType === 'dine_in' ? `Table ${order.tableNumber || '—'}` : 'Delivery customer'), phone: order.deliveryAddress?.phone || account?.phone || '', email: account?.email || '', amount: order.total, method: ({ upi: 'UPI', pay_at_counter: 'Cash', payment_later: 'Cash' })[order.paymentMethod] || 'Other', status: ({ pending: 'Pending', paid: 'Success', failed: 'Failed', refunded: 'Refunded' })[order.paymentStatus] || 'Pending', orderStatus: order.orderStatus, cancelReason: order.cancelReason || '', cancelledAt: order.cancelledAt || null, time: new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), createdAt: order.createdAt, ref: order.paymentReference || '—', items: order.items.map((item) => `${item.name} × ${item.quantity}`).join(', ') } })
   res.json({ payments })
 }))
 app.patch('/api/admin/orders/:orderId', requireAdmin, asyncRoute(async (req, res) => {
   const patch = z.object({ orderStatus: z.enum(['placed', 'pending_payment', 'accepted', 'preparing', 'ready_to_serve', 'out_for_delivery', 'delivered', 'completed', 'cancelled']).optional(), paymentStatus: z.enum(['pending', 'paid', 'failed', 'refunded']).optional(), cancelReason: z.string().max(500).optional(), rider: z.string().max(120).optional(), adminDisplayItems: z.string().max(2000).optional(), subtotal: z.coerce.number().min(0).optional(), total: z.coerce.number().min(0).optional() }).strict().safeParse(req.body)
   if (!patch.success || !Object.keys(patch.data || {}).length) return res.status(400).json({ message: 'Provide a valid order or payment status.' })
-  const order = await Order.findOneAndUpdate({ orderId: req.params.orderId }, patch.data, { new: true, runValidators: true })
+  const update = { ...patch.data }
+  if (update.orderStatus === 'cancelled') {
+    update.cancelledAt = new Date()
+    if (!update.cancelReason) update.cancelReason = 'Cancelled by restaurant'
+  }
+  const order = await Order.findOneAndUpdate({ orderId: req.params.orderId }, update, { new: true, runValidators: true })
   if (!order) return res.status(404).json({ message: 'Order not found.' })
   res.json({ order: jsonOrder(order) })
 }))
-app.post('/api/orders/:orderId/cancel', asyncRoute(async (req, res) => {
+app.post('/api/orders/:orderId/cancel', attachCustomerIfSignedIn, asyncRoute(async (req, res) => {
   const reason = z.object({ reason: z.string().trim().min(1).max(500) }).safeParse(req.body)
   if (!reason.success) return res.status(400).json({ message: 'A cancellation reason is required.' })
   const order = await Order.findOne({ orderId: req.params.orderId })
   if (!order) return res.status(404).json({ message: 'Order not found.' })
   const suppliedToken = String(req.get('X-Order-Token') || '')
-  if (!suppliedToken || !order.cancellationTokenHash || !crypto.timingSafeEqual(Buffer.from(crypto.createHash('sha256').update(suppliedToken).digest('hex')), Buffer.from(order.cancellationTokenHash))) return res.status(403).json({ message: 'We could not verify ownership of this order.' })
+  const isSignedInOwner = req.customer && order.customerId && String(req.customer._id) === String(order.customerId)
+  const isGuestOwner = suppliedToken && order.cancellationTokenHash && crypto.timingSafeEqual(Buffer.from(crypto.createHash('sha256').update(suppliedToken).digest('hex')), Buffer.from(order.cancellationTokenHash))
+  if (!isSignedInOwner && !isGuestOwner) return res.status(403).json({ message: 'We could not verify ownership of this order.' })
   if (order.orderStatus !== 'preparing') return res.status(409).json({ message: 'This order is no longer being prepared and cannot be cancelled.', orderStatus: order.orderStatus })
   order.orderStatus = 'cancelled'
   order.cancelReason = reason.data.reason

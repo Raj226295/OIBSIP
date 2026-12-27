@@ -12,7 +12,7 @@ export async function apiRequest(path, options = {}) {
   const headers = new Headers(options.headers || {})
   if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   if (!headers.has('Accept')) headers.set('Accept', 'application/json')
-  const token = adminToken() || customerToken()
+  const token = path.startsWith('/admin') || path === '/auth/me' ? adminToken() : customerToken() || adminToken()
   if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`)
   const response = await fetch(`${apiBase}${path}`, { ...options, headers })
   const body = await response.json().catch(() => ({}))

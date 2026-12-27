@@ -31,7 +31,7 @@ const compressReviewPhoto = (file) => new Promise((resolve, reject) => {
 
 const configuredReviewsEndpoint = (productId) => {
   const base = import.meta.env.VITE_PRODUCT_REVIEWS_ENDPOINT?.trim()
-  if (!base) return ''
+  if (!base) return `/api/products/${encodeURIComponent(productId)}/reviews`
   return base.includes(':productId')
     ? base.replace(':productId', encodeURIComponent(productId))
     : `${base.replace(/\/$/, '')}/${encodeURIComponent(productId)}/reviews`
@@ -337,31 +337,9 @@ function CustomerReviews({ productId, reduceMotion, onStatsChange, demoStats }) 
     setSubmitError('')
     try {
       const fields = { name: name.trim(), rating, comment: comment.trim() }
-      if (!endpoint) {
-        const photoUrl = photo ? await compressReviewPhoto(photo) : undefined
-        const localReview = { id: globalThis.crypto?.randomUUID?.() || `${Date.now()}`, ...fields, ...(photoUrl ? { photoUrl } : {}), createdAt: new Date().toISOString() }
-        const nextReviews = [localReview, ...localReviews]
-        window.localStorage.setItem(`tastybites-reviews-${productId}`, JSON.stringify(nextReviews))
-        setLocalReviews(nextReviews)
-        setSubmitted(true)
-        setFormOpen(false)
-        setName('')
-        setRating(0)
-        setComment('')
-        setPhoto(null)
-        return
-      }
       submissionKey.current ||= globalThis.crypto?.randomUUID?.() || `${productId}-${Math.random().toString(36).slice(2)}`
-      const headers = { Accept: 'application/json', 'Idempotency-Key': submissionKey.current }
-      let body
-      if (photo) {
-        body = new FormData()
-        Object.entries(fields).forEach(([key, value]) => body.append(key, String(value)))
-        body.append('photo', photo)
-      } else {
-        headers['Content-Type'] = 'application/json'
-        body = JSON.stringify(fields)
-      }
+      const headers = { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': submissionKey.current }
+      const body = JSON.stringify({ ...fields, ...(photo ? { photoUrl: await compressReviewPhoto(photo) } : {}) })
       const response = await fetch(endpoint, { method: 'POST', headers, body })
       const result = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(result.message || `Your review could not be saved (${response.status}).`)

@@ -18,7 +18,15 @@ export async function seedDatabase() {
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase()
   const password = process.env.ADMIN_PASSWORD
   if (email && password) {
-    const existing = await Admin.findOne({ email })
-    if (!existing) await Admin.create({ email, passwordHash: await bcrypt.hash(password, 12), name: process.env.ADMIN_NAME || 'Restaurant Admin' })
+    const existing = await Admin.findOne({ email }) || await Admin.findOne().sort({ createdAt: 1 })
+    if (existing) {
+      existing.email = email
+      existing.passwordHash = await bcrypt.hash(password, 12)
+      existing.name = process.env.ADMIN_NAME || 'Restaurant Admin'
+      existing.active = true
+      await existing.save()
+    } else {
+      await Admin.create({ email, passwordHash: await bcrypt.hash(password, 12), name: process.env.ADMIN_NAME || 'Restaurant Admin' })
+    }
   }
 }

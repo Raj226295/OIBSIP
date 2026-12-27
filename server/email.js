@@ -9,7 +9,8 @@ function mailer() {
 }
 
 export async function sendAccountEmail({ to, subject, heading, message, actionLabel, actionUrl, expiry }) {
-  const sender = process.env.SMTP_FROM || process.env.SMTP_USER
+  const configuredSender = String(process.env.SMTP_FROM || '').trim()
+  const sender = configuredSender && !/example\.com/i.test(configuredSender) ? configuredSender : process.env.SMTP_USER
   const safeUrl = actionUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
   const safeHeading = escapeHtml(heading)
   const safeMessage = escapeHtml(message)

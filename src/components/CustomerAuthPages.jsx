@@ -24,6 +24,7 @@ export default function CustomerAuthPages({ mode, onModeChange, onLogin }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [developmentLink, setDevelopmentLink] = useState('')
   const [verified, setVerified] = useState(false)
   const token = tokenFromUrl()
 
@@ -32,16 +33,16 @@ export default function CustomerAuthPages({ mode, onModeChange, onLogin }) {
     let active = true
     setBusy(true)
     apiRequest('/auth/customer/verify-email', { method: 'POST', body: JSON.stringify({ token }) })
-      .then((result) => { if (active) { setVerified(true); setSuccess(result.message) } })
+      .then((result) => { if (active) { setVerified(true); setSuccess(result.message); if (result.token && result.user) onLogin({ role: 'customer', ...result }, remember) } })
       .catch((reason) => { if (active) setError(reason.message) })
       .finally(() => { if (active) setBusy(false) })
     return () => { active = false }
-  }, [mode, token])
+  }, [mode, token, onLogin, remember])
 
   const submit = async (event) => {
     event.preventDefault()
     if (busy) return
-    setError(''); setSuccess('')
+    setError(''); setSuccess(''); setDevelopmentLink('')
     if ((mode === 'signup' || mode === 'reset') && password !== confirmPassword) { setError('Passwords do not match.'); return }
     if ((mode === 'signup' || mode === 'reset') && !validPassword(password)) { setError('Use exactly 8 digits for your password.'); return }
     if (mode === 'signup' && !terms) { setError('Please accept the Terms and Privacy Policy to create an account.'); return }
@@ -54,14 +55,13 @@ export default function CustomerAuthPages({ mode, onModeChange, onLogin }) {
       }
       if (mode === 'signup') {
         const result = await apiRequest('/auth/customer/register', { method: 'POST', body: JSON.stringify({ fullName: fullName.trim(), email: email.trim(), phone: phone.trim(), password }) })
-        setEmail(result.email || email)
-        setSuccess(result.message)
-        onModeChange('verify', result.email || email)
+        onLogin({ role: 'customer', ...result }, remember)
         return
       }
       if (mode === 'forgot') {
         const result = await apiRequest('/auth/customer/forgot-password', { method: 'POST', body: JSON.stringify({ email: email.trim() }) })
         setSuccess(result.message)
+        setDevelopmentLink(result.developmentLink || '')
         return
       }
       if (mode === 'reset') {
@@ -75,8 +75,8 @@ export default function CustomerAuthPages({ mode, onModeChange, onLogin }) {
   }
 
   const resend = async () => {
-    setBusy(true); setError(''); setSuccess('')
-    try { const result = await apiRequest('/auth/customer/resend-verification', { method: 'POST', body: JSON.stringify({ email: email.trim() }) }); setSuccess(result.message) }
+    setBusy(true); setError(''); setSuccess(''); setDevelopmentLink('')
+    try { const result = await apiRequest('/auth/customer/resend-verification', { method: 'POST', body: JSON.stringify({ email: email.trim() }) }); setSuccess(result.message); setDevelopmentLink(result.developmentLink || '') }
     catch (reason) { setError(reason.message) }
     finally { setBusy(false) }
   }
@@ -89,7 +89,7 @@ export default function CustomerAuthPages({ mode, onModeChange, onLogin }) {
       <div className="customer-auth-card-brand"><span><img src="/admin-logo.png" alt=""/></span><strong>Tasty <i>Bites Pizza</i></strong></div>
       <header className="customer-auth-heading"><span className="customer-auth-heading-icon">{mode === 'verify' ? <Mail size={22}/> : mode === 'forgot' || mode === 'reset' ? <KeyRound size={22}/> : mode === 'signup' ? <UserRound size={22}/> : <LockKeyhole size={22}/>}</span><div><h1>{heading}</h1></div></header>
 
-      {mode === 'verify' ? <div className="customer-auth-verify-content"><span className={`customer-auth-verify-mark ${verified ? 'success' : error ? 'failed' : ''}`}>{busy ? <LoaderCircle className="customer-auth-spinner" size={28}/> : verified ? <Check size={30}/> : <Mail size={27}/>}</span><p>{busy ? 'Checking your secure verification link…' : success || error || `We sent a verification link to ${email || 'your email address'}. Open it to verify your account.`}</p>{!verified && <><Field icon={Mail} label="Email Address" type="email" value={email} onChange={setEmail} autoComplete="email"/><button className="customer-auth-secondary-button" type="button" onClick={resend} disabled={busy}>{busy ? 'Sending…' : 'Resend Verification Email'}</button></>}{verified && <button className="customer-auth-primary-button" onClick={() => onModeChange('login')}><span>Back to Login</span><ArrowRight size={18}/></button>}</div> : <form className="customer-auth-form" onSubmit={submit}>
+      {mode === 'verify' ? <div className="customer-auth-verify-content"><span className={`customer-auth-verify-mark ${verified ? 'success' : error ? 'failed' : ''}`}>{busy ? <LoaderCircle className="customer-auth-spinner" size={28}/> : verified ? <Check size={30}/> : <Mail size={27}/>}</span><p>{busy ? 'Checking your secure verification link…' : success || error || `We sent a verification link to ${email || 'your email address'}. Open it to verify your account.`}</p>{developmentLink && <a className="customer-auth-dev-link" href={developmentLink}>Open local verification link</a>}{!verified && <><Field icon={Mail} label="Email Address" type="email" value={email} onChange={setEmail} autoComplete="email"/><button className="customer-auth-secondary-button" type="button" onClick={resend} disabled={busy}>{busy ? 'Sending…' : 'Resend Verification Email'}</button></>}{verified && <button className="customer-auth-primary-button" onClick={() => onModeChange('login')}><span>Back to Login</span><ArrowRight size={18}/></button>}</div> : <form className="customer-auth-form" onSubmit={submit}>
         {mode === 'signup' && <Field icon={UserRound} label="Full Name" value={fullName} onChange={setFullName} autoComplete="name"/>}
         {(mode === 'login' || mode === 'signup' || mode === 'forgot') && <Field icon={Mail} label="Email Address" type="email" value={email} onChange={setEmail} autoComplete="email"/>}
         {mode === 'signup' && <Field icon={Phone} label="Phone Number" type="tel" value={phone} onChange={setPhone} autoComplete="tel"/>}
@@ -100,7 +100,7 @@ export default function CustomerAuthPages({ mode, onModeChange, onLogin }) {
         </>}
         {mode === 'login' && <div className="customer-auth-options"><label><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)}/> Remember me</label><button type="button" onClick={() => onModeChange('forgot')}>Forgot Password?</button></div>}
         {mode === 'signup' && <label className="customer-auth-terms"><input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)}/><span>I agree to the <a href="#terms" onClick={(event) => event.preventDefault()}>Terms</a> and <a href="#privacy" onClick={(event) => event.preventDefault()}>Privacy Policy</a>.</span></label>}
-        {error && <p className="customer-auth-feedback error" role="alert">{error}</p>}{success && <p className="customer-auth-feedback success" role="status">{success}</p>}
+        {error && <p className="customer-auth-feedback error" role="alert">{error}</p>}{success && <p className="customer-auth-feedback success" role="status">{success}</p>}{developmentLink && <a className="customer-auth-dev-link" href={developmentLink}>{mode === 'reset' ? 'Open local password reset link' : 'Open local verification link'}</a>}
         <button className="customer-auth-primary-button" type="submit" disabled={busy}>{busy ? <><LoaderCircle className="customer-auth-spinner" size={18}/><span>Please wait…</span></> : <><span>{mode === 'signup' ? 'Create Account' : mode === 'forgot' ? 'Send Reset Link' : mode === 'reset' ? 'Save New Password' : 'Login'}</span><ArrowRight size={19}/></>}</button>
       </form>}
       {mode === 'login' && <p className="customer-auth-switch">New to Tasty Bites? <button onClick={() => onModeChange('signup')}>Create an Account</button></p>}

@@ -31,7 +31,6 @@ export async function requireVerifiedCustomer(req, res, next) {
     if (payload.role !== 'customer') return res.status(403).json({ message: 'Customer access is required.' })
     const customer = await Customer.findById(payload.sub).select('_id fullName email phone role active emailVerifiedAt')
     if (!customer?.active) return res.status(401).json({ message: 'Your account is no longer active.' })
-    if (!customer.emailVerifiedAt) return res.status(403).json({ message: 'Verify your email before using account features.' })
     req.customer = customer
     next()
   } catch {
@@ -46,7 +45,7 @@ export async function attachCustomerIfSignedIn(req, res, next) {
     const payload = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'tasty-bites-api', audience: 'tasty-bites-customer' })
     if (payload.role !== 'customer') return next()
     const customer = await Customer.findById(payload.sub).select('_id active emailVerifiedAt')
-    if (customer?.active && customer.emailVerifiedAt) req.customer = customer
+    if (customer?.active) req.customer = customer
     next()
   } catch {
     next()

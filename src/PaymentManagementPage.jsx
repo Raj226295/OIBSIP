@@ -16,7 +16,15 @@ export default function PaymentManagementPage() {
   const [detailsOpen, setDetailsOpen] = useState(true)
   const [filterOpen, setFilterOpen] = useState(false)
   const [notice, setNotice] = useState('')
-  useEffect(() => { let active = true; apiRequest('/admin/payments').then(({ payments: rows }) => { if (active) { setPayments(rows); setSelectedId(rows[0]?.id || '') } }).catch((error) => { if (active) setNotice(error.message || 'Could not load payments from the database.') }); return () => { active = false } }, [])
+  useEffect(() => {
+    let active = true
+    const loadPayments = () => apiRequest('/admin/payments').then(({ payments: rows }) => {
+      if (active) setPayments(rows)
+    }).catch((error) => { if (active) setNotice(error.message || 'Could not load payments from the database.') })
+    loadPayments()
+    const refreshTimer = window.setInterval(loadPayments, 15000)
+    return () => { active = false; window.clearInterval(refreshTimer) }
+  }, [])
   useEffect(() => {
     const frame = requestAnimationFrame(() => setChartReady(true))
     return () => cancelAnimationFrame(frame)
