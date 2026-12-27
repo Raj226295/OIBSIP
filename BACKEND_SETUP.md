@@ -56,6 +56,6 @@ Admin routes require `Authorization: Bearer <token>`. Product category and veget
 
 ## Payments and production
 
-Counter and delivery order creation work with the database API. Online payment is intentionally not marked paid by the app. Set `PAYMENT_QR_URL` for the payment screen and provide a compatible `PAYMENT_PROVIDER_VERIFY_URL` plus `PAYMENT_PROVIDER_API_KEY` before enabling verification. The provider must return JSON with `verified: true` and the exact amount sent by the API.
+Counter and delivery order creation work with the database API. For Razorpay Test Mode, set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in the backend `.env`. The customer checkout creates a Razorpay order server-side, opens Standard Checkout, verifies the returned signature, and confirms the captured amount with Razorpay before marking the MongoDB order as paid. Keep the secret out of frontend variables and source control. The older `PAYMENT_QR_URL` plus `PAYMENT_PROVIDER_VERIFY_URL` flow remains available when Razorpay credentials are not configured.
 
 For deployment, run the API as a Node service and the Vite build as the frontend. Set `CORS_ORIGIN` to the deployed frontend origin, use Atlas credentials with least privilege, configure HTTPS, and keep all secrets in the hosting provider's environment settings.

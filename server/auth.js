@@ -29,7 +29,7 @@ export async function requireVerifiedCustomer(req, res, next) {
     if (!token) return res.status(401).json({ message: 'Please sign in to continue.' })
     const payload = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'tasty-bites-api', audience: 'tasty-bites-customer' })
     if (payload.role !== 'customer') return res.status(403).json({ message: 'Customer access is required.' })
-    const customer = await Customer.findById(payload.sub).select('_id fullName email phone role active emailVerifiedAt')
+    const customer = await Customer.findById(payload.sub).select('_id fullName email phone role active emailVerifiedAt createdAt')
     if (!customer?.active) return res.status(401).json({ message: 'Your account is no longer active.' })
     req.customer = customer
     next()

@@ -100,7 +100,7 @@ app.post('/api/auth/login', loginLimiter, asyncRoute(async (req, res) => {
   if (!customer.emailVerificationSentAt) await sendVerificationEmail(customer)
   customer.lastLoginAt = new Date()
   await customer.save()
-  res.json({ role: 'customer', token: signCustomerToken(customer), user: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, role: customer.role } })
+  res.json({ role: 'customer', token: signCustomerToken(customer), user: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, role: customer.role, emailVerified: Boolean(customer.emailVerifiedAt), createdAt: customer.createdAt } })
 }))
 app.get('/api/auth/me', requireAdmin, asyncRoute(async (req, res) => {
   const admin = await Admin.findById(req.admin.id).select('email name role')
@@ -118,7 +118,7 @@ app.post('/api/auth/customer/register', customerAuthLimiter, asyncRoute(async (r
   const emailSent = await sendVerificationEmail(customer)
   customer.lastLoginAt = new Date()
   await customer.save()
-  res.status(201).json({ created: true, emailSent, email: customer.email, token: signCustomerToken(customer), user: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, role: customer.role } })
+  res.status(201).json({ created: true, emailSent, email: customer.email, token: signCustomerToken(customer), user: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, role: customer.role, emailVerified: Boolean(customer.emailVerifiedAt), createdAt: customer.createdAt } })
 }))
 app.post('/api/auth/customer/verify-email', customerAuthLimiter, asyncRoute(async (req, res) => {
   const parsed = z.object({ token: z.string().min(40).max(200) }).strict().safeParse(req.body)
@@ -131,7 +131,7 @@ app.post('/api/auth/customer/verify-email', customerAuthLimiter, asyncRoute(asyn
   customer.emailVerificationExpiresAt = undefined
   customer.emailVerificationSentAt = customer.emailVerificationSentAt || new Date()
   await customer.save()
-  res.json({ verified: true, token: signCustomerToken(customer), user: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, role: customer.role }, message: 'Email verified. Opening your account now.' })
+  res.json({ verified: true, token: signCustomerToken(customer), user: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, role: customer.role, emailVerified: Boolean(customer.emailVerifiedAt), createdAt: customer.createdAt }, message: 'Email verified. Opening your account now.' })
 }))
 app.post('/api/auth/customer/resend-verification', customerAuthLimiter, asyncRoute(async (req, res) => {
   const parsed = z.object({ email: z.string().email().max(254) }).strict().safeParse(req.body)
@@ -157,9 +157,21 @@ app.post('/api/auth/customer/login', customerAuthLimiter, asyncRoute(async (req,
   if (!customer.emailVerificationSentAt) await sendVerificationEmail(customer)
   customer.lastLoginAt = new Date()
   await customer.save()
-  res.json({ token: signCustomerToken(customer), user: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, role: customer.role } })
+  res.json({ token: signCustomerToken(customer), user: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, role: customer.role, emailVerified: Boolean(customer.emailVerifiedAt), createdAt: customer.createdAt } })
 }))
-app.get('/api/auth/customer/me', requireVerifiedCustomer, (req, res) => res.json({ user: { id: req.customer.id, fullName: req.customer.fullName, email: req.customer.email, phone: req.customer.phone, role: req.customer.role } }))
+app.get('/api/auth/customer/me', requireVerifiedCustomer, asyncRoute(async (req, res) => {
+  const orderCount = await Order.countDocuments({ customerId: req.customer._id })
+  res.json({ user: { id: req.customer.id, fullName: req.customer.fullName, email: req.customer.email, phone: req.customer.phone, role: req.customer.role, emailVerified: Boolean(req.customer.emailVerifiedAt), createdAt: req.customer.createdAt, orderCount } })
+}))
+app.patch('/api/auth/customer/me', requireVerifiedCustomer, asyncRoute(async (req, res) => {
+  const parsed = z.object({ fullName: z.string().trim().min(2).max(100), phone: z.string().trim().regex(/^\+?[0-9\s()-]{8,20}$/) }).strict().safeParse(req.body)
+  if (!parsed.success) return res.status(400).json({ message: 'Enter a valid name and phone number.' })
+  req.customer.fullName = parsed.data.fullName
+  req.customer.phone = parsed.data.phone
+  await req.customer.save()
+  const orderCount = await Order.countDocuments({ customerId: req.customer._id })
+  res.json({ user: { id: req.customer.id, fullName: req.customer.fullName, email: req.customer.email, phone: req.customer.phone, role: req.customer.role, emailVerified: Boolean(req.customer.emailVerifiedAt), createdAt: req.customer.createdAt, orderCount } })
+}))
 app.get('/api/customer/orders', requireVerifiedCustomer, asyncRoute(async (req, res) => {
   const rows = await Order.find({ customerId: req.customer._id }).select('-cancellationTokenHash').sort({ createdAt: -1 }).limit(100).lean()
   res.json({ orders: rows.map((order) => ({ ...jsonOrder(order), cancellationToken: undefined })) })
@@ -173,10 +185,22 @@ app.post('/api/auth/customer/forgot-password', customerAuthLimiter, asyncRoute(a
     customer.passwordResetTokenHash = crypto.createHash('sha256').update(token).digest('hex')
     customer.passwordResetExpiresAt = new Date(Date.now() + 30 * 60 * 1000)
     await customer.save()
-    const resetUrl = new URL('/reset-password', process.env.FRONTEND_URL || 'http://localhost:5174')
+    const requestOrigin = req.get('origin')
+    const resetOrigin = requestOrigin && allowedOrigins.includes(requestOrigin)
+      ? requestOrigin
+      : (process.env.FRONTEND_URL || allowedOrigins[0] || 'http://localhost:5173')
+    const resetUrl = new URL('/reset-password', resetOrigin)
     resetUrl.searchParams.set('token', token)
-    try { await sendAccountEmail({ to: customer.email, subject: 'Reset your Tasty Bites password', heading: 'Reset your password', message: `Hi ${customer.fullName}, use this secure link to choose a new password.`, actionLabel: 'Reset Password', actionUrl: resetUrl.href, expiry: 'This link expires in 30 minutes.' }) }
-    catch (error) { if (process.env.NODE_ENV === 'production') console.error(`Password reset email could not be sent: ${error.message}`); else return res.json({ sent: true, message: 'Open the local password reset link below.', developmentLink: resetUrl.href }) }
+    try {
+      await sendAccountEmail({ to: customer.email, subject: 'Reset your Tasty Bites password', heading: 'Reset your password', message: `Hi ${customer.fullName}, use this secure link to choose a new password.`, actionLabel: 'Reset Password', actionUrl: resetUrl.href, expiry: 'This link expires in 30 minutes.' })
+    } catch (error) {
+      if (process.env.NODE_ENV !== 'production') return res.json({ sent: false, message: 'Email could not be delivered right now. You can still reset your password from this local link.', developmentLink: resetUrl.href })
+      customer.passwordResetTokenHash = ''
+      customer.passwordResetExpiresAt = undefined
+      await customer.save()
+      console.error(`Password reset email could not be sent: ${error.message}`)
+      return res.status(503).json({ message: 'We could not send the password reset email right now. Please try again shortly.' })
+    }
   }
   res.json({ sent: true, message: 'If a verified account exists for that address, a password reset link is on its way.' })
 }))
@@ -311,13 +335,14 @@ app.delete('/api/admin/products/:id', requireAdmin, asyncRoute(async (req, res) 
 app.post('/api/orders', orderLimiter, attachCustomerIfSignedIn, asyncRoute(async (req, res) => {
   const input = orderInput.safeParse(req.body)
   if (!input.success) return res.status(400).json({ message: input.error.issues[0]?.message || 'Order details are invalid.' })
-  if (input.data.paymentMethod === 'upi' && !process.env.PAYMENT_QR_URL) return res.status(503).json({ message: 'Online payment is not configured. Choose pay at counter or contact the restaurant.' })
+  const razorpayReady = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET)
+  if (input.data.paymentMethod === 'upi' && !razorpayReady && !process.env.PAYMENT_QR_URL) return res.status(503).json({ message: 'Online payment is not configured. Add Razorpay test credentials or choose pay at counter.' })
   const idempotencyKey = String(req.get('Idempotency-Key') || '').trim().slice(0, 160) || undefined
   if (idempotencyKey) {
     const existing = await Order.findOne({ idempotencyKey })
     if (existing) {
       const cancellationToken = crypto.createHash('sha256').update(idempotencyKey).digest('hex') === existing.cancellationTokenHash ? idempotencyKey : undefined
-      return res.status(200).json({ ...jsonOrder(existing), orderId: existing.orderId, cancellationToken, duplicate: true })
+      return res.status(200).json({ ...jsonOrder(existing), orderId: existing.orderId, cancellationToken, duplicate: true, ...(existing.razorpayOrderId ? { provider: 'razorpay', keyId: process.env.RAZORPAY_KEY_ID, razorpayOrderId: existing.razorpayOrderId, razorpayAmount: Math.round(existing.total * 100), currency: 'INR' } : {}) })
     }
   }
   const orderItems = []
@@ -345,9 +370,20 @@ app.post('/api/orders', orderLimiter, attachCustomerIfSignedIn, asyncRoute(async
   const tax = Math.round(subtotal * Number(process.env.TAX_RATE || 0.05))
   const orderId = `TB${Date.now().toString().slice(-8)}${crypto.randomInt(10, 99)}`
   const pendingPayment = input.data.paymentMethod === 'upi'
+  let razorpayOrder = null
+  if (pendingPayment && razorpayReady) {
+    const auth = Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString('base64')
+    const response = await fetch('https://api.razorpay.com/v1/orders', { method: 'POST', headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ amount: Math.round((subtotal + deliveryFee + tax) * 100), currency: 'INR', receipt: orderId, notes: { appOrderId: orderId } }), signal: AbortSignal.timeout(12000) })
+    const result = await response.json().catch(() => ({}))
+    if (!response.ok || !result.id) {
+      if (response.status === 401) return res.status(502).json({ message: 'Razorpay rejected the API credentials. Check that the Key ID and Key Secret are a matching pair from the same Test or Live mode, then restart the server.' })
+      return res.status(502).json({ message: result.error?.description || 'Razorpay could not create the payment order. Check the API credentials and try again.' })
+    }
+    razorpayOrder = result
+  }
   const cancellationToken = idempotencyKey || crypto.randomBytes(32).toString('hex')
-  const order = await Order.create({ customerId: req.customer?._id, orderId, idempotencyKey, cancellationTokenHash: crypto.createHash('sha256').update(cancellationToken).digest('hex'), orderType: input.data.orderType, tableNumber: String(input.data.tableNumber || '').slice(0, 30), items: orderItems, subtotal, deliveryFee, tax, total: subtotal + deliveryFee + tax, specialInstructions: input.data.specialInstructions, paymentMethod: input.data.paymentMethod, paymentStatus: 'pending', orderStatus: pendingPayment ? 'pending_payment' : 'placed', deliveryAddress: input.data.deliveryAddress || null, deliveryNotes: input.data.deliveryNotes })
-  res.status(201).json({ ...jsonOrder(order), cancellationToken, qrCodeUrl: process.env.PAYMENT_QR_URL || undefined })
+  const order = await Order.create({ customerId: req.customer?._id, orderId, idempotencyKey, cancellationTokenHash: crypto.createHash('sha256').update(cancellationToken).digest('hex'), orderType: input.data.orderType, tableNumber: String(input.data.tableNumber || '').slice(0, 30), items: orderItems, subtotal, deliveryFee, tax, total: subtotal + deliveryFee + tax, specialInstructions: input.data.specialInstructions, paymentMethod: input.data.paymentMethod, paymentStatus: 'pending', orderStatus: pendingPayment ? 'pending_payment' : 'placed', deliveryAddress: input.data.deliveryAddress || null, deliveryNotes: input.data.deliveryNotes, razorpayOrderId: razorpayOrder?.id || '' })
+  res.status(201).json({ ...jsonOrder(order), cancellationToken, ...(razorpayOrder ? { provider: 'razorpay', keyId: process.env.RAZORPAY_KEY_ID, razorpayOrderId: razorpayOrder.id, razorpayAmount: razorpayOrder.amount, currency: razorpayOrder.currency } : { qrCodeUrl: process.env.PAYMENT_QR_URL || undefined }) })
 }))
 app.get('/api/admin/orders', requireAdmin, asyncRoute(async (req, res) => {
   const limit = Math.min(250, Math.max(1, Number(req.query.limit || 100)))
@@ -418,8 +454,34 @@ app.post('/api/orders/:orderId/cancel', attachCustomerIfSignedIn, asyncRoute(asy
   res.json({ order: jsonOrder(order) })
 }))
 app.post('/api/payments/verify', asyncRoute(async (req, res) => {
-  const input = z.object({ orderId: z.string().min(1).max(80), paymentReference: z.string().min(1).max(200), tableNumber: z.union([z.string(), z.number()]).optional() }).strict().safeParse(req.body)
+  const input = z.object({ orderId: z.string().min(1).max(80), paymentReference: z.string().min(1).max(200).optional(), razorpayPaymentId: z.string().min(1).max(100).optional(), razorpayOrderId: z.string().min(1).max(100).optional(), razorpaySignature: z.string().min(1).max(200).optional(), tableNumber: z.union([z.string(), z.number()]).optional() }).strict().refine((data) => data.paymentReference || (data.razorpayPaymentId && data.razorpayOrderId && data.razorpaySignature), 'Payment verification details are incomplete.').safeParse(req.body)
   if (!input.success) return res.status(400).json({ message: 'Payment reference is invalid.' })
+  if (input.data.razorpayPaymentId) {
+    const { RAZORPAY_KEY_ID: keyId, RAZORPAY_KEY_SECRET: secret } = process.env
+    if (!keyId || !secret) return res.status(503).json({ message: 'Razorpay test credentials are not configured on the backend.' })
+    const order = await Order.findOne({ orderId: input.data.orderId })
+    if (!order || !order.razorpayOrderId || order.razorpayOrderId !== input.data.razorpayOrderId) return res.status(404).json({ message: 'Razorpay order was not found.' })
+    const expected = crypto.createHmac('sha256', secret).update(`${input.data.razorpayOrderId}|${input.data.razorpayPaymentId}`).digest()
+    let provided
+    try { provided = Buffer.from(input.data.razorpaySignature, 'hex') } catch { provided = Buffer.alloc(0) }
+    if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) return res.status(400).json({ message: 'Razorpay payment signature is invalid.' })
+    const auth = Buffer.from(`${keyId}:${secret}`).toString('base64')
+    const response = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(input.data.razorpayPaymentId)}`, { headers: { Authorization: `Basic ${auth}`, Accept: 'application/json' }, signal: AbortSignal.timeout(12000) })
+    let payment = await response.json().catch(() => ({}))
+    if (response.status === 401) return res.status(502).json({ verified: false, message: 'Razorpay rejected the API credentials. Check the matching Key ID and Key Secret in the same Test or Live mode, then restart the server.' })
+    if (!response.ok || payment.order_id !== order.razorpayOrderId || Number(payment.amount) !== Math.round(order.total * 100)) return res.status(409).json({ verified: false, message: 'Razorpay has not confirmed this payment for the order amount.' })
+    if (payment.status === 'authorized') {
+      const captureResponse = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(input.data.razorpayPaymentId)}/capture`, { method: 'POST', headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ amount: payment.amount, currency: payment.currency || 'INR' }), signal: AbortSignal.timeout(12000) })
+      payment = await captureResponse.json().catch(() => ({}))
+      if (!captureResponse.ok) return res.status(409).json({ verified: false, message: payment.error?.description || 'Razorpay authorized the payment but could not capture it.' })
+    }
+    if (payment.status !== 'captured') return res.status(409).json({ verified: false, message: 'Razorpay has not confirmed a captured payment for this order amount yet.' })
+    order.paymentStatus = 'paid'
+    order.orderStatus = 'placed'
+    order.paymentReference = input.data.razorpayPaymentId
+    await order.save()
+    return res.json({ verified: true, paymentStatus: 'paid', orderId: order.orderId, amount: order.total, orderStatus: order.orderStatus })
+  }
   const verifyUrl = process.env.PAYMENT_PROVIDER_VERIFY_URL
   const apiKey = process.env.PAYMENT_PROVIDER_API_KEY
   if (!verifyUrl || !apiKey) return res.status(503).json({ message: 'Payment verification is not configured. Please ask the restaurant to confirm your payment.' })

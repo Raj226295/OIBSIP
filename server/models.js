@@ -71,6 +71,7 @@ const orderSchema = new Schema({
   paymentMethod: { type: String, enum: ['pay_at_counter', 'upi', 'payment_later'], default: 'pay_at_counter' },
   paymentStatus: { type: String, enum: ['pending', 'paid', 'failed', 'refunded'], default: 'pending' },
   paymentReference: { type: String, default: '' },
+  razorpayOrderId: { type: String, default: '', index: true },
   orderStatus: { type: String, enum: ['placed', 'pending_payment', 'accepted', 'preparing', 'ready_to_serve', 'out_for_delivery', 'delivered', 'completed', 'cancelled'], default: 'placed', index: true },
   deliveryAddress: { type: Schema.Types.Mixed, default: null },
   deliveryNotes: { type: String, default: '', maxlength: 1000 },

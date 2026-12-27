@@ -1,11 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight, ArrowUpDown, BadgePercent, CalendarDays, Check, CheckCircle2, ChefHat, CircleHelp, CreditCard,
   ChartNoAxesColumnIncreasing, ChevronDown, ChevronLeft, ChevronRight,
   CircleX, Clock3, Eye, FileText,
   ConciergeBell, Flame, Grid2X2, Headphones, House, Mail, MessageCircle, Minus,
   List, PackageCheck, Pencil, Plus, Search, Send, Shield, ShoppingCart, SlidersHorizontal,
-  Leaf, LifeBuoy, Menu, Star, Tag, Trash2, Truck, Users, Utensils, X,
+  Leaf, LifeBuoy, LogOut, Menu, Star, Tag, Trash2, Truck, UserRound, Users, Utensils, X,
 } from 'lucide-react'
 import './App.css'
 import BellAnimation from './BellAnimation.jsx'
@@ -18,8 +18,17 @@ import MobileBottomNav from './components/MobileBottomNav.jsx'
 import CustomerAuthPages from './components/CustomerAuthPages.jsx'
 const ProductDetailsModal = lazy(() => import('./components/ProductDetailsModal.jsx'))
 
+class ProductDetailsErrorBoundary extends Component {
+  state = { hasError: false }
+  static getDerivedStateFromError() { return { hasError: true } }
+  render() {
+    if (this.state.hasError) return <div className="product-modal-error" role="alert"><section><h2>Product details could not be opened</h2><p>Please close this panel and try again.</p><button type="button" onClick={this.props.onClose}>Close</button></section></div>
+    return this.props.children
+  }
+}
+
 import { migratePizzaProducts, pizzaCategories, pizzaProducts } from './menuData.js'
-import { createOrder, customerToken, fetchProducts } from './lib/api.js'
+import { apiRequest, createOrder, customerToken, fetchProducts } from './lib/api.js'
 
 function PizzaSliceIcon({ size = 18 }) {
   return <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3.2 20.4C9.1 9.1 17.1 4.2 27.6 4.1l1 2.2c.2 7.3-2.2 15.5-7.9 22.6-.7.8-1.8.7-2.3-.2l-2.1-3.5-3.6 1.7a1.5 1.5 0 0 1-2-.7l-1.5-3.4-4 .1c-1.5 0-2.7-1.2-2-2.5Z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M6.3 19.1c5.3-8.5 11.7-12.2 20.5-12.6M15.8 12.2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm7.5 3.2a1.45 1.45 0 1 0 0 2.9 1.45 1.45 0 0 0 0-2.9Zm-11 2.4a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z" fill="currentColor"/></svg>
@@ -59,7 +68,19 @@ const helpTopics = [
 ]
 
 const money = (amount) => `₹${amount.toLocaleString('en-IN')}`
-const photo = (id, width = 1000) => id?.startsWith('http') ? id : `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=90`
+const photo = (id, width = 1000) => /^(https?:|data:|blob:|\/)/i.test(String(id || '')) ? id : `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=90`
+const loadRazorpay = () => {
+  if (window.Razorpay) return Promise.resolve(window.Razorpay)
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('#razorpay-checkout-script')
+    const script = existing || document.createElement('script')
+    script.id = 'razorpay-checkout-script'
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js'
+    script.onload = () => window.Razorpay ? resolve(window.Razorpay) : reject(new Error('Razorpay Checkout could not be loaded.'))
+    script.onerror = () => reject(new Error('Could not load Razorpay Checkout. Check your internet connection and try again.'))
+    if (!existing) document.body.appendChild(script)
+  })
+}
 
 const offerItems = dishes.filter((dish) => dish.popular).map((dish) => ({ dishId: dish.id, name: dish.name, description: dish.description, category: dish.category, cuisine: /paneer|spicy|chicken special|bbq/i.test(dish.category) ? 'Indian' : 'Italian', price: dish.price, originalPrice: Math.round(dish.price * 1.15), rating: dish.rating || 4.6, veg: dish.veg, image: dish.image, availableFor: ['Dine-in', 'Home Delivery'], available: dish.available !== false, popular: true }))
 const CUSTOMER_SESSION_KEY = 'tastyBitesPizzaCustomerSessionV2'
@@ -192,6 +213,13 @@ function App() {
   const [orderType, setOrderType] = useState(persistedSession.orderType || 'Dine-in')
   const [instructions, setInstructions] = useState(persistedSession.instructions || '')
   const [notice, setNotice] = useState('')
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [customerProfile, setCustomerProfile] = useState(null)
+  const [profileLoading, setProfileLoading] = useState(false)
+  const [profileError, setProfileError] = useState('')
+  const [profileEditing, setProfileEditing] = useState(false)
+  const [profileSaving, setProfileSaving] = useState(false)
+  const [profileDraft, setProfileDraft] = useState({ fullName: '', phone: '' })
   const [cartOpen, setCartOpen] = useState(Boolean(persistedSession.cartOpen))
   const cartIconRef = useRef(null)
   const isAdminAuthenticated = () => Boolean(window.localStorage.getItem('tastyAdminToken') || window.sessionStorage.getItem('tastyAdminToken'))
@@ -304,6 +332,56 @@ function App() {
     setMobileMenuOpen(false)
     setCartOpen(false)
   }
+
+  const openCustomerProfile = async () => {
+    setMobileMenuOpen(false)
+    setProfileOpen(true)
+    setProfileLoading(true)
+    setProfileError('')
+    try {
+      const response = await apiRequest('/auth/customer/me')
+      setCustomerProfile(response.user)
+      setProfileDraft({ fullName: response.user.fullName || '', phone: response.user.phone || '' })
+    } catch (error) {
+      setProfileError(error.message || 'Could not load your profile.')
+    } finally {
+      setProfileLoading(false)
+    }
+  }
+
+  const saveCustomerProfile = async (event) => {
+    event.preventDefault()
+    setProfileSaving(true)
+    setProfileError('')
+    try {
+      const response = await apiRequest('/auth/customer/me', { method: 'PATCH', body: JSON.stringify(profileDraft) })
+      setCustomerProfile(response.user)
+      setProfileDraft({ fullName: response.user.fullName || '', phone: response.user.phone || '' })
+      setProfileEditing(false)
+    } catch (error) {
+      setProfileError(error.message || 'Could not save your profile.')
+    } finally {
+      setProfileSaving(false)
+    }
+  }
+
+  const logoutCustomer = () => {
+    window.localStorage.removeItem('tastyCustomerToken')
+    window.sessionStorage.removeItem('tastyCustomerToken')
+    setProfileOpen(false)
+    setCustomerProfile(null)
+    setPlacedOrders([])
+    if (window.location.pathname !== '/') window.history.pushState({}, '', '/')
+    setPage('menu')
+    setNotice('You have been logged out.')
+  }
+
+  useEffect(() => {
+    if (!profileOpen) return undefined
+    const closeOnEscape = (event) => { if (event.key === 'Escape') setProfileOpen(false) }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [profileOpen])
 
   const enterAdminDashboard = (remember, result) => {
     const storage = remember ? window.localStorage : window.sessionStorage
@@ -676,7 +754,7 @@ function App() {
       const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': getCheckoutKey(), ...(customerToken() ? { Authorization: `Bearer ${customerToken()}`} : {}) }, body: JSON.stringify(orderRequestBody('upi')) })
       const data = await response.json().catch(() => null)
       if (!response.ok) throw new Error(data?.message || 'We could not start your payment. Please try again.')
-      if (!data?.orderId || (!data.qrCodeUrl && !data.paymentUrl)) throw new Error('The payment provider did not return a valid payment session.')
+      if (!data?.orderId || (!data.qrCodeUrl && !data.paymentUrl && !(data.provider === 'razorpay' && data.razorpayOrderId && data.keyId))) throw new Error('The payment provider did not return a valid payment session.')
       if (data.amount != null && Number(data.amount) !== subtotal + tax) throw new Error('The payment amount returned by the provider does not match your order total.')
       setPaymentSession(data)
       setPage('onlinePayment')
@@ -695,7 +773,17 @@ function App() {
     setCheckoutLoading(true)
     setCheckoutError('')
     try {
-      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': getCheckoutKey(), ...(customerToken() ? { Authorization: `Bearer ${customerToken()}`} : {}) }, body: JSON.stringify({ orderId: paymentSession?.orderId, paymentReference: paymentSession?.paymentReference, tableNumber: checkoutTableNumber }) })
+      let verificationDetails = { orderId: paymentSession?.orderId, paymentReference: paymentSession?.paymentReference, tableNumber: checkoutTableNumber }
+      if (paymentSession?.provider === 'razorpay') {
+        const Razorpay = await loadRazorpay()
+        const checkoutResult = await new Promise((resolve, reject) => {
+          const checkout = new Razorpay({ key: paymentSession.keyId, amount: paymentSession.razorpayAmount, currency: paymentSession.currency || 'INR', name: 'Tasty Bites Pizza', description: `Order ${paymentSession.orderId}`, order_id: paymentSession.razorpayOrderId, handler: resolve, modal: { ondismiss: () => reject(new Error('Payment window closed. Your order is still pending payment.')) }, theme: { color: '#ff6900' } })
+          checkout.on('payment.failed', (event) => reject(new Error(event.error?.description || 'Razorpay payment failed. Please try again.')))
+          checkout.open()
+        })
+        verificationDetails = { orderId: paymentSession.orderId, razorpayPaymentId: checkoutResult.razorpay_payment_id, razorpayOrderId: checkoutResult.razorpay_order_id, razorpaySignature: checkoutResult.razorpay_signature, tableNumber: checkoutTableNumber }
+      }
+      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': getCheckoutKey(), ...(customerToken() ? { Authorization: `Bearer ${customerToken()}`} : {}) }, body: JSON.stringify(verificationDetails) })
       const data = await response.json().catch(() => null)
       if (!response.ok) throw new Error(data?.message || 'Payment is not confirmed yet. Complete payment and try again.')
       if (data?.verified !== true || String(data.paymentStatus).toLowerCase() !== 'paid') throw new Error('Payment is not confirmed yet. Complete payment and try again.')
@@ -756,7 +844,7 @@ function App() {
           <p><Clock3 size={17} /> 10:00 AM – 11:00 PM</p>
           <p className="open-status"><span /> Open Now</p>
         </section>
-        <button type="button" className="admin-login-link" onClick={openLogin}><Shield size={18} strokeWidth={2.1} /><span>Login</span><ArrowRight size={15} className="admin-login-arrow" /></button>
+        {customerToken() ? <button type="button" className="admin-login-link profile-trigger" onClick={openCustomerProfile}><UserRound size={18} strokeWidth={2.1} /><span>Profile</span><ArrowRight size={15} className="admin-login-arrow" /></button> : <button type="button" className="admin-login-link" onClick={openLogin}><Shield size={18} strokeWidth={2.1} /><span>Login</span><ArrowRight size={15} className="admin-login-arrow" /></button>}
       </aside>
 
       {mobileMenuOpen && <div className="mobile-nav-backdrop" onClick={() => setMobileMenuOpen(false)}>
@@ -767,11 +855,11 @@ function App() {
           <button type="button" className="mobile-drawer-link" onClick={() => navigateToCustomerPage('offers')}><BadgePercent size={18} />Offers</button>
           <button type="button" className="mobile-drawer-link" onClick={() => navigateToCustomerPage('waiter')}><ConciergeBell size={18} />Call Waiter</button>
           <button type="button" className="mobile-drawer-link" onClick={() => navigateToCustomerPage('help')}><Headphones size={18} />Help &amp; Support</button>
-          <button type="button" className="mobile-drawer-admin" onClick={openLogin}><Shield size={18} />Login</button>
+          {customerToken() ? <button type="button" className="mobile-drawer-admin" onClick={openCustomerProfile}><UserRound size={18} />Profile<ArrowRight size={15} className="admin-login-arrow" /></button> : <button type="button" className="mobile-drawer-admin" onClick={openLogin}><Shield size={18} />Login</button>}
         </nav>
       </div>}
 
-      {AUTH_MODES[page] ? <CustomerAuthPages mode={AUTH_MODES[page]} onModeChange={(mode, emailValue) => navigateAuth(({ login: 'customerLogin', signup: 'customerSignup', forgot: 'customerForgot', verify: 'customerVerify', reset: 'customerReset' })[mode], emailValue)} onLogin={enterCustomerMenu} /> : page === 'offers' ? <main className="offers-area" id="offers">
+      {AUTH_MODES[page] ? <CustomerAuthPages mode={AUTH_MODES[page]} onModeChange={(mode, emailValue) => navigateAuth(({ login: 'customerLogin', signup: 'customerSignup', forgot: 'customerForgot', verify: 'customerVerify', reset: 'customerReset' })[mode], emailValue)} onLogin={enterCustomerMenu} onBackToDashboard={() => navigateToCustomerPage('menu')} /> : page === 'offers' ? <main className="offers-area" id="offers">
         <div className="mobile-brand"><button type="button" className="mobile-menu-toggle" aria-label="Open navigation" onClick={() => setMobileMenuOpen(true)}><Menu size={21} /></button><a className="brand" href="#menu" onClick={(event) => { event.preventDefault(); setPage('menu') }}><span className="brand-mark"><ChefHat size={25} /></span><span className="brand-type"><strong>Tasty <i>Bites Pizza</i></strong><small>PIZZA KITCHEN</small></span></a><button type="button" className="mobile-action" onClick={() => navigateToCustomerPage('waiter')} aria-label="Call waiter" title="Call waiter"><ConciergeBell size={20} /></button></div>
         <div className="offers-topbar">
           <label className="offers-search"><Search size={20} /><input value={offersSearch} onChange={(event) => setOffersSearch(event.target.value)} placeholder="Search artisan pizzas..." aria-label="Search offers" />{offersSearch && <button className="icon-button subtle" onClick={() => setOffersSearch('')} aria-label="Clear offer search"><X size={16} /></button>}</label>
@@ -924,7 +1012,7 @@ function App() {
         </div>
       </aside>
       {cartOpen && <button className="cart-scrim" aria-label="Close cart overlay" onClick={() => setCartOpen(false)} />}
-      {selectedProduct && <Suspense fallback={null}><ProductDetailsModal key={selectedProduct.id} product={liveDishes.find((dish) => dish.id === selectedProduct.id) || selectedProduct} quantityInCart={cart[selectedProduct.id] || 0} cartIconRef={cartIconRef} onAddToCart={addProductFromDetails} onClose={() => setSelectedProduct(null)} /></Suspense>}
+      {selectedProduct && <ProductDetailsErrorBoundary onClose={() => setSelectedProduct(null)}><Suspense fallback={<div className="product-modal-loading" role="status">Loading product details…</div>}><ProductDetailsModal key={selectedProduct.id} product={liveDishes.find((dish) => dish.id === selectedProduct.id) || selectedProduct} quantityInCart={cart[selectedProduct.id] || 0} cartIconRef={cartIconRef} onAddToCart={addProductFromDetails} onClose={() => setSelectedProduct(null)} /></Suspense></ProductDetailsErrorBoundary>}
       {selectedOrder && <div className="order-modal-backdrop" onClick={() => { if (!cancelConfirmOpen) setSelectedOrder(null) }}>
         <section className="order-modal" role="dialog" aria-modal="true" aria-labelledby="order-modal-title" onClick={(event) => event.stopPropagation()}>
           <button className="icon-button modal-close" onClick={() => { setSelectedOrder(null); setCancelConfirmOpen(false) }} aria-label="Close order details"><X size={19} /></button>
@@ -952,6 +1040,30 @@ function App() {
               </div>
             </section>
           </div>}
+        </section>
+      </div>}
+      {profileOpen && <div className="profile-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setProfileOpen(false) }}>
+        <section className="customer-profile-card" role="dialog" aria-modal="true" aria-labelledby="customer-profile-name">
+          <button className="icon-button profile-close" type="button" aria-label="Close profile" onClick={() => setProfileOpen(false)}><X size={19} /></button>
+          <div className="profile-cover"><span className="profile-pizza-doodle profile-pizza-one"><PizzaSliceIcon size={42} /></span><span className="profile-pizza-doodle profile-pizza-two"><PizzaSliceIcon size={34} /></span></div>
+          {profileLoading ? <div className="profile-loading"><span className="profile-spinner" />Loading your profile…</div> : profileError ? <div className="profile-error" role="alert">{profileError}<button type="button" onClick={openCustomerProfile}>Try again</button></div> : <>
+            <div className="profile-identity"><span className="profile-avatar"><UserRound size={36} strokeWidth={1.8} /><i /></span><h2 id="customer-profile-name">{customerProfile?.fullName || 'Your Profile'}</h2><span className={`profile-status-pill ${customerProfile?.emailVerified ? 'verified' : ''}`}><CheckCircle2 size={14} />{customerProfile?.emailVerified ? 'Verified account' : 'Account active'}</span></div>
+            <section className="profile-info-panel" aria-labelledby="profile-info-title"><h3 id="profile-info-title"><UserRound size={17} />Account details<span />{!profileEditing && <button type="button" className="profile-edit-button" onClick={() => { setProfileDraft({ fullName: customerProfile?.fullName || '', phone: customerProfile?.phone || '' }); setProfileEditing(true); setProfileError('') }}><Pencil size={14} />Edit</button>}</h3>
+              {profileEditing ? <form className="profile-edit-form" onSubmit={saveCustomerProfile}>
+                <label>Full name<input required minLength={2} maxLength={100} value={profileDraft.fullName} onChange={(event) => setProfileDraft((draft) => ({ ...draft, fullName: event.target.value }))} /></label>
+                <label>Phone number<input required type="tel" pattern="[+]?[0-9 ()-]{8,20}" value={profileDraft.phone} onChange={(event) => setProfileDraft((draft) => ({ ...draft, phone: event.target.value }))} /></label>
+                <p className="profile-email-readonly"><Mail size={16} /><span>Email address</span><strong>{customerProfile?.email || '—'}</strong></p>
+                {profileError && <p className="profile-form-error" role="alert">{profileError}</p>}
+                <div className="profile-edit-actions"><button type="button" onClick={() => { setProfileEditing(false); setProfileError('') }}>Cancel</button><button type="submit" disabled={profileSaving}>{profileSaving ? 'Saving…' : 'Save changes'}</button></div>
+              </form> : <>
+                <div className="profile-info-row"><Mail size={17} /><span>Email address</span><strong>{customerProfile?.email || '—'}</strong></div>
+                <div className="profile-info-row"><ConciergeBell size={17} /><span>Phone number</span><strong>{customerProfile?.phone || 'Not added'}</strong></div>
+                <div className="profile-info-row"><CalendarDays size={17} /><span>Member since</span><strong>{customerProfile?.createdAt ? new Date(customerProfile.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</strong></div>
+              </>}
+            </section>
+            <section className="profile-activity"><h3><ChartNoAxesColumnIncreasing size={18} />Your activity</h3><div><PackageCheck size={20} /><strong>{Number(customerProfile?.orderCount || 0)}</strong><span>Total orders</span></div></section>
+            <button className="profile-logout" type="button" onClick={logoutCustomer}><LogOut size={18} />Log out</button>
+          </>}
         </section>
       </div>}
       {mobileBottomNavVisible && <MobileBottomNav activeTab={mobileBottomNavActiveTab} cartQuantity={itemCount} onNavigate={handleMobileBottomNavigation} />}

@@ -7,9 +7,11 @@ import './ProductDetailsModal.css'
 import { pizzaProducts } from '../menuData.js'
 
 const PAGE_SIZE = 2
-const productImageUrl = (source, width = 1200) => source?.startsWith('http')
-  ? source
-  : source ? `https://images.unsplash.com/${source}?auto=format&fit=crop&w=${width}&q=90` : null
+const productImageUrl = (source, width = 1200) => {
+  if (typeof source !== 'string' || !source) return null
+  if (/^(https?:|data:|blob:|\/)/i.test(source)) return source
+  return `https://images.unsplash.com/${source}?auto=format&fit=crop&w=${width}&q=90`
+}
 
 const compressReviewPhoto = (file) => new Promise((resolve, reject) => {
   const imageUrl = URL.createObjectURL(file)
@@ -325,9 +327,12 @@ function CustomerReviews({ productId, reduceMotion, onStatsChange, demoStats }) 
   const average = Number(summary?.average ?? summary?.averageRating ?? summary?.avgRating)
   const combinedRatings = [...reviews, ...localReviews]
   const actualAverage = Number.isFinite(average) && average > 0 ? average : combinedRatings.length ? (combinedRatings.reduce((sum, review) => sum + Number(review.rating || 0), 0) + (demoStats?.average || 0) * (demoStats?.count || 0)) / ((demoStats?.count || 0) + combinedRatings.length) : Number(demoStats?.average) || 0
-  const ratingDistribution = summary?.distribution || summary?.ratingDistribution || (demoStats && !endpoint
-    ? demoStats.distribution.map(({ stars, count }) => ({ stars, count: count + localReviews.filter((review) => Number(review.rating) === stars).length }))
-    : distributionFor(combinedRatings, summary || {}))
+  const suppliedDistribution = summary?.distribution || summary?.ratingDistribution
+  const ratingDistribution = Array.isArray(suppliedDistribution)
+    ? suppliedDistribution.map((entry) => ({ stars: Number(entry.stars ?? entry.rating), count: Number(entry.count) || 0 }))
+    : demoStats && !endpoint
+      ? demoStats.distribution.map(({ stars, count }) => ({ stars, count: count + localReviews.filter((review) => Number(review.rating) === stars).length }))
+      : distributionFor(combinedRatings, summary || {})
 
   const submitReview = async (event) => {
     event.preventDefault()

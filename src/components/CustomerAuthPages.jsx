@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, Check, Eye, EyeOff, KeyRound, LoaderCircle, LockKeyhole, Mail, Phone, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, KeyRound, LoaderCircle, LockKeyhole, Mail, Phone, UserRound } from 'lucide-react'
 import { apiRequest } from '../lib/api.js'
 import './CustomerAuthPages.css'
 
@@ -11,7 +11,7 @@ function Field({ icon: Icon, label, type = 'text', value, onChange, autoComplete
   return <label className="customer-auth-field"><Icon size={19} aria-hidden="true"/><span><small>{label}</small><input type={type} value={value} onChange={(event) => onChange(event.target.value)} autoComplete={autoComplete} required={required} inputMode={inputMode} maxLength={maxLength}/></span>{trailing}</label>
 }
 
-export default function CustomerAuthPages({ mode, onModeChange, onLogin }) {
+export default function CustomerAuthPages({ mode, onModeChange, onLogin, onBackToDashboard }) {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState(emailFromUrl)
   const [phone, setPhone] = useState('')
@@ -87,6 +87,7 @@ export default function CustomerAuthPages({ mode, onModeChange, onLogin }) {
   return <main className={`customer-auth-page customer-auth-${mode}-page`}>
     <section className="customer-auth-form-panel"><div className="customer-auth-card">
       <div className="customer-auth-card-brand"><span><img src="/admin-logo.png" alt=""/></span><strong>Tasty <i>Bites Pizza</i></strong></div>
+      {mode === 'login' && <button className="customer-auth-back" type="button" onClick={onBackToDashboard}><ArrowLeft size={16}/>Back to User Dashboard</button>}
       <header className="customer-auth-heading"><span className="customer-auth-heading-icon">{mode === 'verify' ? <Mail size={22}/> : mode === 'forgot' || mode === 'reset' ? <KeyRound size={22}/> : mode === 'signup' ? <UserRound size={22}/> : <LockKeyhole size={22}/>}</span><div><h1>{heading}</h1></div></header>
 
       {mode === 'verify' ? <div className="customer-auth-verify-content"><span className={`customer-auth-verify-mark ${verified ? 'success' : error ? 'failed' : ''}`}>{busy ? <LoaderCircle className="customer-auth-spinner" size={28}/> : verified ? <Check size={30}/> : <Mail size={27}/>}</span><p>{busy ? 'Checking your secure verification link…' : success || error || `We sent a verification link to ${email || 'your email address'}. Open it to verify your account.`}</p>{developmentLink && <a className="customer-auth-dev-link" href={developmentLink}>Open local verification link</a>}{!verified && <><Field icon={Mail} label="Email Address" type="email" value={email} onChange={setEmail} autoComplete="email"/><button className="customer-auth-secondary-button" type="button" onClick={resend} disabled={busy}>{busy ? 'Sending…' : 'Resend Verification Email'}</button></>}{verified && <button className="customer-auth-primary-button" onClick={() => onModeChange('login')}><span>Back to Login</span><ArrowRight size={18}/></button>}</div> : <form className="customer-auth-form" onSubmit={submit}>

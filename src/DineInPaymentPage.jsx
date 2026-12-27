@@ -118,12 +118,12 @@ export default function DineInPaymentPage({
       <div className="online-payment-panel">
         <div className="online-qr-frame">{paymentSession?.qrCodeUrl ? <img src={paymentSession.qrCodeUrl} alt="Payment QR code" /> : <span><QrCode size={64} /></span>}</div>
         <h2>Pay {formatMoney(total)}</h2>
-        <p>{paymentSession?.qrCodeUrl ? 'Scan the QR code with your UPI app. When payment is complete, verify it below.' : 'Open the secure payment page, complete payment, then verify it below.'}</p>
+        <p>{paymentSession?.provider === 'razorpay' ? 'Pay securely with the Razorpay test checkout.' : paymentSession?.qrCodeUrl ? 'Scan the QR code with your UPI app. When payment is complete, verify it below.' : 'Open the secure payment page, complete payment, then verify it below.'}</p>
         {paymentSession?.paymentUrl && <a className="provider-payment-link" href={paymentSession.paymentUrl} target="_blank" rel="noreferrer"><ShieldCheck size={18} /> Open secure payment page <ArrowRight size={17} /></a>}
         <span className="payment-reference">Order reference: {paymentSession?.orderId || paymentSession?.paymentReference}</span>
       </div>
       <PaymentError message={error} />
-      <PaymentActions onBack={onBack} onContinue={onVerify} loading={loading} continueLabel="Verify Payment" />
+      <PaymentActions onBack={onBack} onContinue={onVerify} loading={loading} continueLabel={paymentSession?.provider === 'razorpay' ? 'Pay with Razorpay' : 'Verify Payment'} />
     </section>}
 
     {stage === 'confirmation' && <section className="payment-content confirmation-content" aria-labelledby="confirmation-title">
