@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownAZ, ArrowUpZA, Check, ChevronLeft, ChevronRight, Plus, QrCode, Search, Store, Trash2, Utensils, X, Pencil, Printer, Users } from 'lucide-react'
 import './TableManagementPage.css'
+import { apiRequest } from './lib/api.js'
 
 const seed=Array.from({length:12},(_,i)=>({id:`table-${i+1}`,number:`T${i+1}`,seats:[2,4,4,2,6,4,4,2,4,6,2,4][i],status:['Available','Occupied','Occupied','Available','Occupied','Cleaning'][i%6]}))
 const readTables=()=>{try{return JSON.parse(localStorage.getItem('tastybites-admin-tables'))||seed}catch{return seed}}
@@ -8,14 +9,16 @@ const qrUrl=(table)=>`${window.location.origin}/?table=${encodeURIComponent(tabl
 
 export default function TableManagementPage(){
  const [tables,setTables]=useState(readTables);const [search,setSearch]=useState('');const [sort,setSort]=useState('asc');const [page,setPage]=useState(1);const [modal,setModal]=useState('');const [qrTable,setQrTable]=useState(null);const [editing,setEditing]=useState(null);const [form,setForm]=useState({number:'',seats:2,status:'Available'});const [notice,setNotice]=useState('')
+ const [backendReady,setBackendReady]=useState(false)
  const toast=(message)=>{setNotice(message);window.setTimeout(()=>setNotice(''),2400)}
+ useEffect(()=>{let active=true;apiRequest('/admin/tables').then(({tables:rows})=>{if(active){setTables(rows);localStorage.setItem('tastybites-admin-tables',JSON.stringify(rows));setBackendReady(true)}}).catch(error=>{if(active&&error.message.includes('Admin session'))toast(error.message)});return()=>{active=false}},[])
  const persist=(next)=>{setTables(next);localStorage.setItem('tastybites-admin-tables',JSON.stringify(next))}
  const filtered=useMemo(()=>tables.filter(table=>table.number.toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>sort==='asc'?a.number.localeCompare(b.number,undefined,{numeric:true}):b.number.localeCompare(a.number,undefined,{numeric:true})),[tables,search,sort])
  const pageSize=8;const pages=Math.max(1,Math.ceil(filtered.length/pageSize));const visible=filtered.slice((page-1)*pageSize,page*pageSize)
  const startAdd=()=>{setEditing(null);const nums=tables.map(item=>Number(item.number.replace(/\D/g,''))).filter(Number.isFinite);setForm({number:`T${Math.max(0,...nums)+1}`,seats:2,status:'Available'});setModal('form')}
  const startEdit=(table)=>{setEditing(table.id);setForm({number:table.number,seats:table.seats,status:table.status});setModal('form')}
- const save=(event)=>{event.preventDefault();const number=form.number.trim();if(!number||Number(form.seats)<1)return toast('Enter a table number and valid seat count');if(tables.some(table=>table.number.toLowerCase()===number.toLowerCase()&&table.id!==editing))return toast('That table number already exists');const item={id:editing||`table-${Date.now()}`,number,seats:Number(form.seats),status:form.status};persist(editing?tables.map(table=>table.id===editing?item:table):[...tables,item]);setModal('');toast(editing?'Table updated':'Table added')}
- const remove=(table)=>{if(!window.confirm(`Delete ${table.number}?`))return;persist(tables.filter(item=>item.id!==table.id));setPage(current=>Math.min(current,Math.max(1,Math.ceil((filtered.length-1)/pageSize))));toast(`${table.number} deleted`)}
+ const save=async(event)=>{event.preventDefault();const number=form.number.trim();if(!number||Number(form.seats)<1)return toast('Enter a table number and valid seat count');if(tables.some(table=>table.number.toLowerCase()===number.toLowerCase()&&table.id!==editing))return toast('That table number already exists');try{const values={number,seats:Number(form.seats),status:form.status};if(backendReady){const result=editing?await apiRequest(`/admin/tables/${editing}`,{method:'PUT',body:JSON.stringify(values)}):await apiRequest('/admin/tables',{method:'POST',body:JSON.stringify(values)});persist(editing?tables.map(table=>table.id===editing?result.table:table):[...tables,result.table])}else{const item={id:editing||`table-${Date.now()}`,...values};persist(editing?tables.map(table=>table.id===editing?item:table):[...tables,item])}setModal('');toast(editing?'Table updated':'Table added')}catch(error){toast(`Could not save table: ${error.message}`)}}
+ const remove=async(table)=>{if(!window.confirm(`Delete ${table.number}?`))return;try{if(backendReady)await apiRequest(`/admin/tables/${table._id||table.id}`,{method:'DELETE'});persist(tables.filter(item=>item.id!==table.id));setPage(current=>Math.min(current,Math.max(1,Math.ceil((filtered.length-1)/pageSize))));toast(`${table.number} deleted`)}catch(error){toast(`Could not delete table: ${error.message}`)}}
  const printQr=()=>window.print()
  return <main className="table-management-page">
   <header className="table-page-heading"><div><h1>Table Management</h1><p>Add, manage and generate QR codes for restaurant tables.</p></div><button className="table-add-button" onClick={startAdd}><Plus size={20}/>Add New Table</button></header>

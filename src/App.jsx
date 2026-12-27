@@ -2,10 +2,10 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight, ArrowUpDown, BadgePercent, CalendarDays, Check, CheckCircle2, ChefHat, CircleHelp, CreditCard,
   ChartNoAxesColumnIncreasing, ChevronDown, ChevronLeft, ChevronRight,
-  CircleX, Clock3, Coffee, Eye, EyeOff, FileText,
-  ConciergeBell, Flame, Grid2X2, Headphones, House, LockKeyhole, Mail, MessageCircle, Minus,
-  List, PackageCheck, Pencil, Plus, Search, Send, Shield, ShieldCheck, ShoppingCart, SlidersHorizontal,
-  Leaf, LifeBuoy, Menu, Sparkles, Star, Tag, Trash2, Truck, Users, Utensils, X,
+  CircleX, Clock3, Eye, FileText,
+  ConciergeBell, Flame, Grid2X2, Headphones, House, Mail, MessageCircle, Minus,
+  List, PackageCheck, Pencil, Plus, Search, Send, Shield, ShoppingCart, SlidersHorizontal,
+  Leaf, LifeBuoy, Menu, Star, Tag, Trash2, Truck, Users, Utensils, X,
 } from 'lucide-react'
 import './App.css'
 import BellAnimation from './BellAnimation.jsx'
@@ -15,56 +15,33 @@ import DeliveryConfirmationPage from './DeliveryConfirmationPage.jsx'
 import DeliveryTrackingPage from './DeliveryTrackingPage.jsx'
 import AdminDashboard from './AdminDashboard.jsx'
 import MobileBottomNav from './components/MobileBottomNav.jsx'
+import CustomerAuthPages from './components/CustomerAuthPages.jsx'
 const ProductDetailsModal = lazy(() => import('./components/ProductDetailsModal.jsx'))
 
-const dishes = [
-  { id: 1, name: 'Paneer Tikka', category: 'Starters', price: 220, oldPrice: 260, off: '15% OFF', veg: true, popular: true, description: 'Marinated cottage cheese grilled to perfection.', image: 'photo-1567188040759-fb8a883dc6d8' },
-  { id: 2, name: 'Masala Dosa', category: 'Starters', price: 180, veg: true, popular: true, rating: 4.6, reviewCount: 128, description: 'Crispy dosa served with sambar and chutney.', image: 'photo-1668236543090-82eba5ee5976' },
-  { id: 3, name: 'Chicken Biryani', category: 'Main Course', price: 280, veg: false, popular: true, description: 'Fragrant basmati rice with tender chicken.', image: 'photo-1589302168068-964664d93dc0' },
-  { id: 4, name: 'French Fries', category: 'Starters', price: 120, veg: true, description: 'Crispy golden fries, served with ketchup.', image: 'photo-1573080496219-bb080dd4f877' },
-  { id: 5, name: 'Farmhouse Pizza', category: 'Main Course', price: 250, veg: true, description: 'Garden vegetables and bubbling mozzarella.', image: 'photo-1579751626657-72bc17010498' },
-  { id: 6, name: 'Chicken Burger', category: 'Main Course', price: 200, veg: false, description: 'Grilled chicken, crisp lettuce and house sauce.', image: 'photo-1568901346375-23c9450c58cd' },
-  { id: 7, name: 'Garlic Bread', category: 'Starters', price: 140, veg: true, description: 'Toasted bread brushed with garlic and herbs.', image: 'photo-1573140247632-f8fd74997d5c' },
-  { id: 8, name: 'Chocolate Brownie', category: 'Desserts', price: 180, veg: true, description: 'Rich chocolate brownie with vanilla ice cream.', image: 'photo-1606313564200-e75d5e30476c' },
-  { id: 9, name: 'Pasta Alfredo', category: 'Main Course', price: 260, veg: true, description: 'Creamy pasta finished with parmesan.', image: 'photo-1645112411341-6c4fd023714a' },
-  { id: 10, name: 'Paneer Butter Masala', category: 'Main Course', price: 290, veg: true, description: 'Soft paneer in a rich tomato butter gravy.', image: 'photo-1631452180519-c014fe946bc7' },
-  { id: 11, name: 'Chicken Tandoori', category: 'Starters', price: 320, veg: false, description: 'Smoky tandoori chicken with warming spices.', image: 'photo-1599487488170-d11ec9c172f0' },
-  { id: 12, name: 'Cold Coffee', category: 'Beverages', price: 90, veg: true, description: 'Chilled coffee topped with creamy foam.', image: 'photo-1461023058943-07fcbe16d735' },
-  { id: 13, name: 'Mango Lassi', category: 'Beverages', price: 110, veg: true, description: 'Sweet mango blended with cool, creamy yogurt.', image: 'photo-1527661591475-527312dd65f5' },
-  { id: 14, name: 'Gulab Jamun', category: 'Desserts', price: 100, veg: true, description: 'Soft khoya dumplings in fragrant sugar syrup.', image: 'photo-1666190092159-2e68a6e7b038' },
-  { id: 15, name: 'Veg Spring Rolls', category: 'Starters', price: 160, veg: true, description: 'Golden rolls packed with crunchy vegetables.', image: 'photo-1544025162-d76694265947' },
-  { id: 16, name: 'Dal Makhani', category: 'Main Course', price: 240, veg: true, description: 'Slow-cooked black lentils with a buttery finish.', image: 'photo-1546833999-b9f581a1996d' },
-]
+import { migratePizzaProducts, pizzaCategories, pizzaProducts } from './menuData.js'
+import { createOrder, customerToken, fetchProducts } from './lib/api.js'
 
-const productDetails = {
-  1: { detailDescription: 'Marinated cottage cheese cubes grilled to perfection with aromatic spices, served with mint chutney and onion salad.', ingredients: ['Paneer', 'Yogurt', 'Bell peppers', 'Onion', 'Spices', 'Herbs'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  2: { detailDescription: 'Crisp golden dosa filled with seasoned potato masala, served with sambar and coconut chutney.', ingredients: ['Rice', 'Lentils', 'Potato', 'Coconut chutney', 'Spices'], allergens: 'Allergen details are not available. Please confirm with the restaurant.', gallery: ['photo-1668236543090-82eba5ee5976', 'photo-1743615467204-8fdaa85ff2db', 'photo-1751560455942-f859f1215826', 'https://images.pexels.com/photos/12392915/pexels-photo-12392915.jpeg?auto=compress&dpr=1&h=750&w=1260'] },
-  3: { detailDescription: 'Fragrant basmati rice layered with tender chicken, warming spices and fresh herbs.', ingredients: ['Basmati rice', 'Chicken', 'Yogurt', 'Onion', 'Spices', 'Herbs'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  4: { detailDescription: 'Crispy golden potato fries, lightly seasoned and served with ketchup.', ingredients: ['Potato', 'Seasoning', 'Ketchup'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  5: { detailDescription: 'A hearty farmhouse pizza topped with garden vegetables and bubbling cheese.', ingredients: ['Pizza dough', 'Tomato', 'Mozzarella', 'Garden vegetables', 'Herbs'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  6: { detailDescription: 'Grilled chicken burger layered with crisp lettuce and house sauce.', ingredients: ['Chicken', 'Burger bun', 'Lettuce', 'Sauce'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  7: { detailDescription: 'Toasted bread brushed with garlic and herbs for a crisp, savory bite.', ingredients: ['Bread', 'Garlic', 'Butter', 'Herbs'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  8: { detailDescription: 'Rich chocolate brownie served with smooth vanilla ice cream.', ingredients: ['Chocolate', 'Cocoa', 'Flour', 'Vanilla ice cream'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  9: { detailDescription: 'Creamy Alfredo pasta finished with parmesan and fresh herbs.', ingredients: ['Pasta', 'Cream', 'Parmesan', 'Herbs'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  10: { detailDescription: 'Soft paneer simmered in a rich, gently spiced tomato and butter gravy.', ingredients: ['Paneer', 'Tomato', 'Butter', 'Cream', 'Spices'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  11: { detailDescription: 'Smoky tandoori chicken marinated with warming spices and grilled until tender.', ingredients: ['Chicken', 'Yogurt', 'Tandoori spices', 'Lemon'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  12: { detailDescription: 'Chilled coffee blended smooth and topped with creamy foam.', ingredients: ['Coffee', 'Milk', 'Sugar', 'Cream'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  13: { detailDescription: 'Sweet mango blended with cool, creamy yogurt for a refreshing drink.', ingredients: ['Mango', 'Yogurt', 'Milk', 'Sugar'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  14: { detailDescription: 'Soft khoya dumplings soaked in fragrant sugar syrup.', ingredients: ['Khoya', 'Flour', 'Sugar syrup', 'Cardamom'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  15: { detailDescription: 'Golden crispy rolls packed with crunchy vegetables and served with dipping sauce.', ingredients: ['Wrapper', 'Cabbage', 'Carrot', 'Vegetables', 'Dipping sauce'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
-  16: { detailDescription: 'Slow-cooked black lentils simmered until rich, creamy and full of flavor.', ingredients: ['Black lentils', 'Tomato', 'Butter', 'Cream', 'Spices'], allergens: 'Allergen details are not available. Please confirm with the restaurant.' },
+function PizzaSliceIcon({ size = 18 }) {
+  return <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3.2 20.4C9.1 9.1 17.1 4.2 27.6 4.1l1 2.2c.2 7.3-2.2 15.5-7.9 22.6-.7.8-1.8.7-2.3-.2l-2.1-3.5-3.6 1.7a1.5 1.5 0 0 1-2-.7l-1.5-3.4-4 .1c-1.5 0-2.7-1.2-2-2.5Z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M6.3 19.1c5.3-8.5 11.7-12.2 20.5-12.6M15.8 12.2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm7.5 3.2a1.45 1.45 0 1 0 0 2.9 1.45 1.45 0 0 0 0-2.9Zm-11 2.4a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z" fill="currentColor"/></svg>
 }
 
-const categories = [
-  { name: 'All', icon: Grid2X2 },
-  { name: 'Starters', icon: Utensils },
-  { name: 'Main Course', icon: ConciergeBell },
-  { name: 'Beverages', icon: Coffee },
-  { name: 'Desserts', icon: Sparkles },
-]
+const readMenuProducts = () => {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem('tastybites-menu-products') || 'null')
+    return migratePizzaProducts(saved).filter((product) => product.active !== false).map((product, index) => ({ ...product, id: product.id ?? index + 1, image: product.image || pizzaProducts[index % pizzaProducts.length].image }))
+  } catch { return pizzaProducts.map((product, index) => ({ ...product, id: index + 1 })) }
+}
+const stableProductId = (id, index) => { if (Number.isFinite(Number(id))) return Number(id); const suffix = String(id || '').match(/(\d+)$/)?.[1]; return suffix ? Number(suffix) : [...String(id || index)].reduce((value, char) => (value * 31 + char.charCodeAt(0)) % 1000000000, 7) }
+const dishesSeed = readMenuProducts()
+const dishes = dishesSeed.map((dish, index) => ({ ...dish, id: stableProductId(dish.id, index), image: dish.image?.startsWith('http') ? dish.image : dish.image || pizzaProducts[index % pizzaProducts.length].image, oldPrice: dish.oldPrice || null, popular: dish.popular ?? dish.featured, available: dish.available !== false }))
+const productDetails = Object.fromEntries(dishes.map((dish) => [dish.id, { detailDescription: dish.detailDescription || dish.description, ingredients: [], allergens: 'Contains wheat and dairy. Ask our team about specific allergens.' }]))
+const categories = [{ name: 'All', icon: Grid2X2 }, ...pizzaCategories.map((item) => ({ name: item.name, icon: PizzaSliceIcon }))]
+const AUTH_PATHS = { '/login': 'customerLogin', '/admin/login': 'customerLogin', '/signup': 'customerSignup', '/forgot-password': 'customerForgot', '/verify-email': 'customerVerify', '/reset-password': 'customerReset' }
+const AUTH_MODES = { customerLogin: 'login', customerSignup: 'signup', customerForgot: 'forgot', customerVerify: 'verify', customerReset: 'reset' }
+const AUTH_PATH_BY_PAGE = { customerLogin: '/login', customerSignup: '/signup', customerForgot: '/forgot-password', customerVerify: '/verify-email', customerReset: '/reset-password' }
 
 const helpFaqs = [
-  { question: 'How do I place an order?', answer: 'Add dishes to your cart, choose Dine-in or Home Delivery, then review your items and tap Place Order.' , icon: Utensils, tone: 'orange' },
+  { question: 'How do I place an order?', answer: 'Choose your pizzas, customize them, then review your cart and place your order.' , icon: Utensils, tone: 'orange' },
   { question: 'What payment methods are accepted?', answer: 'Payment options can vary by restaurant. Please confirm the available method with the restaurant team before placing your order.', icon: CreditCard, tone: 'green' },
   { question: 'Is home delivery available?', answer: 'Delivery availability can vary by dish and restaurant. Check the order type options in your cart for this menu.', icon: Truck, tone: 'blue' },
   { question: 'Can I track my order?', answer: 'Open My Orders to review the order status available for your recent orders.', icon: Clock3, tone: 'orange' },
@@ -81,34 +58,11 @@ const helpTopics = [
   { title: 'Technical Support', description: 'App/website issues, login problems, other help', icon: LifeBuoy, tone: 'green', subject: 'Technical support' },
 ]
 
-const sampleOrders = [
-  { id: 'TB1256', type: 'Dine-in', place: 'Table 5', items: [1, 3, 2], extra: 1, amount: 420, date: '28 Oct 2026', time: '12:45 PM', status: 'Completed' },
-  { id: 'TB1255', type: 'Home Delivery', place: 'Karpuri Nagar, Purnea', items: [10, 1, 3], extra: 2, amount: 380, date: '27 Oct 2026', time: '08:20 AM', status: 'Delivered' },
-  { id: 'TB1254', type: 'Dine-in', place: 'Table 3', items: [1, 10, 3], extra: 1, amount: 260, date: '26 Oct 2026', time: '07:15 PM', status: 'Completed' },
-  { id: 'TB1253', type: 'Home Delivery', place: 'Line Bazar, Purnea', items: [2, 10, 4], extra: 1, amount: 310, date: '24 Oct 2026', time: '02:30 PM', status: 'Preparing' },
-  { id: 'TB1252', type: 'Dine-in', place: 'Table 2', items: [3, 4, 10], extra: 1, amount: 480, date: '22 Oct 2026', time: '01:20 PM', status: 'Completed' },
-  { id: 'TB1251', type: 'Dine-in', place: 'Table 4', items: [6, 4, 12], extra: 0, amount: 350, date: '21 Oct 2026', time: '08:10 AM', status: 'Completed' },
-  { id: 'TB1250', type: 'Home Delivery', place: 'Khatihar, Purnea', items: [10, 1, 2], extra: 1, amount: 290, date: '20 Oct 2026', time: '06:45 PM', status: 'Delivered' },
-  { id: 'TB1249', type: 'Dine-in', place: 'Table 6', items: [4, 12, 3], extra: 0, amount: 210, date: '19 Oct 2026', time: '01:15 AM', status: 'Preparing' },
-  { id: 'TB1248', type: 'Home Delivery', place: 'Karpuri Nagar, Purnea', items: [6, 4, 10], extra: 2, amount: 520, date: '18 Oct 2026', time: '07:40 PM', status: 'Delivered' },
-  { id: 'TB1247', type: 'Dine-in', place: 'Table 1', items: [1, 10, 3], extra: 1, amount: 330, date: '17 Oct 2026', time: '12:05 PM', status: 'Cancelled' },
-  { id: 'TB1246', type: 'Home Delivery', place: 'Bhatta Bazar, Purnea', items: [9, 8, 12], extra: 1, amount: 460, date: '16 Oct 2026', time: '05:25 PM', status: 'Completed' },
-  { id: 'TB1245', type: 'Dine-in', place: 'Table 7', items: [2, 14, 12], extra: 0, amount: 240, date: '15 Oct 2026', time: '09:10 AM', status: 'Cancelled' },
-]
-
 const money = (amount) => `₹${amount.toLocaleString('en-IN')}`
-const photo = (id, width = 1000) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=90`
+const photo = (id, width = 1000) => id?.startsWith('http') ? id : `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=90`
 
-const offerItems = [
-  { dishId: 3, name: 'Chicken Biryani', description: 'Aromatic basmati rice with tender chicken and spices.', category: 'Main Course', cuisine: 'Indian', price: 299, originalPrice: 499, rating: 4.6, veg: false, image: dishes[2].image, availableFor: ['Dine-in', 'Home Delivery'], available: true },
-  { dishId: 9, name: 'White Sauce Pasta', description: 'Creamy and cheesy pasta with fresh herbs.', category: 'Main Course', cuisine: 'Italian', price: 195, originalPrice: 300, rating: 4.2, veg: true, image: dishes[8].image, availableFor: ['Dine-in', 'Home Delivery'], available: true },
-  { dishId: 5, name: 'Margherita Pizza', description: 'Classic pizza with fresh tomatoes, cheese and basil.', category: 'Main Course', cuisine: 'Italian', price: 280, originalPrice: 400, rating: 4.5, veg: true, image: dishes[4].image, availableFor: ['Dine-in', 'Home Delivery'], available: true },
-  { dishId: 6, name: 'Chicken Burger', description: 'Juicy chicken patty with fresh veggies and special sauce.', category: 'Main Course', cuisine: 'Continental', price: 180, originalPrice: 240, rating: 4.3, veg: false, image: dishes[5].image, availableFor: ['Home Delivery'], available: true },
-  { dishId: 17, name: 'Chicken Momos', description: 'Steamed momos served with spicy chutney.', category: 'Starters', cuisine: 'Chinese', price: 120, originalPrice: 150, rating: 4.1, veg: false, image: 'photo-1563245372-f21724e3856d', availableFor: ['Dine-in'], available: true },
-  { dishId: 1, name: 'Paneer Tikka', description: 'Marinated cottage cheese grilled to perfection.', category: 'Starters', cuisine: 'Indian', price: 220, originalPrice: 260, rating: 4.4, veg: true, image: dishes[0].image, availableFor: ['Dine-in', 'Home Delivery'], available: true },
-]
-const cartProducts = [...dishes, { id: 17, name: 'Chicken Momos', category: 'Starters', price: 150, veg: false, description: 'Steamed chicken momos served with spicy chutney.', image: 'photo-1563245372-f21724e3856d' }]
-const CUSTOMER_SESSION_KEY = 'tastyBitesCustomerSessionV1'
+const offerItems = dishes.filter((dish) => dish.popular).map((dish) => ({ dishId: dish.id, name: dish.name, description: dish.description, category: dish.category, cuisine: /paneer|spicy|chicken special|bbq/i.test(dish.category) ? 'Indian' : 'Italian', price: dish.price, originalPrice: Math.round(dish.price * 1.15), rating: dish.rating || 4.6, veg: dish.veg, image: dish.image, availableFor: ['Dine-in', 'Home Delivery'], available: dish.available !== false, popular: true }))
+const CUSTOMER_SESSION_KEY = 'tastyBitesPizzaCustomerSessionV2'
 const CUSTOMER_PAGES = new Set(['menu', 'orders', 'offers', 'help', 'waiter', 'payment', 'onlinePayment', 'confirmation', 'deliveryCheckout', 'deliveryConfirmation', 'deliveryTracking'])
 
 const readCustomerSession = () => {
@@ -160,7 +114,7 @@ function OffersFilter({ active, setActive, counts, sortBy, setSortBy, open, setO
     {open && <section className="offers-filter-panel" aria-label="Offer filters">
       <div className="offers-filter-columns">
         <fieldset><legend><Leaf size={17} /> Dietary Preference</legend>{[['all', 'All'], ['veg', 'Vegetarian'], ['nonveg', 'Non-Vegetarian']].map(([value, label]) => <label key={value}><input type="radio" name="offer-diet" checked={draft.diet === value} onChange={() => update('diet', value)} /><span>{label}</span></label>)}</fieldset>
-        <fieldset><legend><ChefHat size={17} /> Cuisine</legend>{[['all', 'All'], ['Indian', 'Indian'], ['Chinese', 'Chinese'], ['Continental', 'Continental'], ['Italian', 'Italian']].map(([value, label]) => <label key={value}><input type="radio" name="offer-cuisine" checked={draft.cuisine === value} onChange={() => update('cuisine', value)} /><span>{label}</span></label>)}</fieldset>
+        <fieldset><legend><ChefHat size={17} /> Cuisine</legend>{[['all', 'All'], ['Indian', 'Indian'], ['Italian', 'Italian']].map(([value, label]) => <label key={value}><input type="radio" name="offer-cuisine" checked={draft.cuisine === value} onChange={() => update('cuisine', value)} /><span>{label}</span></label>)}</fieldset>
         <fieldset><legend><span className="offers-rupee">₹</span> Price Range</legend>{[['all', 'All'], ['under100', 'Under ₹100'], ['100-200', '₹100 – ₹200'], ['200-300', '₹200 – ₹300'], ['above300', 'Above ₹300']].map(([value, label]) => <label key={value}><input type="radio" name="offer-price" checked={draft.price === value} onChange={() => update('price', value)} /><span>{label}</span></label>)}</fieldset>
         <fieldset><legend><Star size={17} /> Rating</legend>{[['all', 'All'], ['4.0', '4.0+'], ['4.5', '4.5+'], ['4.8', '4.8+']].map(([value, label]) => <label key={value}><input type="radio" name="offer-rating" checked={draft.rating === value} onChange={() => update('rating', value)} /><span>{label === 'all' ? label : <><Star size={13} fill="currentColor" /> {label}</>}</span></label>)}</fieldset>
       </div>
@@ -169,15 +123,14 @@ function OffersFilter({ active, setActive, counts, sortBy, setSortBy, open, setO
   </>
 }
 
-function MenuFilterPanel({ draft, setDraft, clear, apply }) {
+function MenuFilterPanel({ draft, setDraft, clear, apply, panelRef }) {
   const groups = [
-    { key: 'diet', title: <><Leaf size={17} /> Dietary Preference</>, options: [['all', 'All'], ['veg', 'Vegetarian'], ['nonveg', 'Non-Vegetarian']] },
-    { key: 'cuisine', title: <><ChefHat size={17} /> Cuisine</>, options: [['all', 'All'], ['Indian', 'Indian'], ['Chinese', 'Chinese'], ['Continental', 'Continental'], ['Italian', 'Italian']] },
+    { key: 'category', title: <><PizzaSliceIcon size={17} /> Pizza Category</>, options: [['all', 'All'], ['Veg Pizza', 'Veg Pizza'], ['Non-Veg Pizza', 'Non-Veg Pizza']] },
+    { key: 'availability', title: <><CheckCircle2 size={17} /> Availability</>, options: [['all', 'All'], ['available', 'Available'], ['unavailable', 'Unavailable']] },
     { key: 'price', title: <><span className="offers-rupee">₹</span> Price Range</>, options: [['all', 'All'], ['under100', 'Under ₹100'], ['100-200', '₹100 – ₹200'], ['200-300', '₹200 – ₹300'], ['above300', 'Above ₹300']] },
-    { key: 'rating', title: <><Star size={17} /> Rating</>, options: [['all', 'All'], ['4', '4.0+'], ['4.5', '4.5+'], ['4.8', '4.8+']] },
   ]
   const update = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
-  return <section className="offers-filter-panel menu-expanded-filter" aria-label="Menu filters">
+  return <section ref={panelRef} className="offers-filter-panel menu-expanded-filter" aria-label="Menu filters">
     <div className="offers-filter-columns">
       {groups.map(({ key, title, options }) => <fieldset key={key}><legend>{title}</legend>{options.map(([value, label]) => <label key={value}><input type="radio" name={`menu-${key}`} checked={draft[key] === value} onChange={() => update(key, value)} /><span>{label}</span></label>)}</fieldset>)}
     </div>
@@ -198,53 +151,42 @@ function ListIcon() {
   return <List size={19} />
 }
 
-function AdminLoginPage({ onBack, onLogin }) {
-  const [showPassword, setShowPassword] = useState(false)
-  const [message, setMessage] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [remember, setRemember] = useState(false)
-  const cardRef = useRef(null)
-
-  useEffect(() => {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined
-    let active = true
-    let animationContext
-    import('gsap').then(({ gsap }) => {
-      if (!active || !cardRef.current) return
-      animationContext = gsap.context(() => gsap.fromTo(cardRef.current, { autoAlpha: 0, scale: .96 }, { autoAlpha: 1, scale: 1, duration: .4, ease: 'power2.out' }), cardRef)
-    })
-    return () => { active = false; animationContext?.revert() }
-  }, [])
-
-  return <main className="admin-login-area">
-    <section ref={cardRef} className="admin-login-card" aria-labelledby="admin-login-title">
-      <div className="admin-login-brand"><span className="admin-brand-mark"><img src="/admin-logo.png" alt="" /></span><span><strong>Tasty <i>Bites</i></strong><small>RESTAURANT ADMIN</small></span></div>
-      <header className="admin-login-heading"><h1 id="admin-login-title">Admin Login</h1><p>Login to manage your restaurant</p></header>
-      <form onSubmit={(event) => { event.preventDefault(); if (email.trim().toLowerCase() !== 'admin@tastybites.com' || password !== 'admin123') { setMessage('Demo login: use admin@tastybites.com and admin123.'); return } onLogin(remember) }}>
-        <label className="admin-login-field"><Mail size={24} aria-hidden="true" /><span><small>Email Address</small><input type="email" autoComplete="username" placeholder="admin@tastybites.com" value={email} onChange={event => setEmail(event.target.value)} required /></span></label>
-        <label className="admin-login-field"><LockKeyhole size={24} aria-hidden="true" /><span><small>Password</small><input type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" value={password} onChange={event => setPassword(event.target.value)} required /></span><button type="button" className="admin-password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <Eye size={21} /> : <EyeOff size={21} />}</button></label>
-        <div className="admin-login-options"><label><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} /> <span>Remember me</span></label><button type="button" onClick={() => setMessage('Password recovery is not configured in this demo.')}>Forgot Password?</button></div>
-        <button className="admin-sign-in-button" type="submit">Login <ArrowRight size={25} /></button>
-      </form>
-      {message && <p className="admin-login-message" role="status">{message}</p>}
-      <p className="admin-demo-credentials">Demo access: <strong>admin@tastybites.com</strong> · <strong>admin123</strong></p>
-      <button type="button" className="admin-back-menu" onClick={onBack}>Back to customer menu</button>
-    </section>
-  </main>
-}
-
 function App() {
   const [persistedSession] = useState(readCustomerSession)
-  const [category, setCategory] = useState(persistedSession.category || 'All')
+  const [category, setCategory] = useState(['All', ...pizzaCategories.map((item) => item.name)].includes(persistedSession.category) ? persistedSession.category : 'All')
+  const [databaseProducts, setDatabaseProducts] = useState(null)
+  const [localDishes, setLocalDishes] = useState(readMenuProducts)
+  useEffect(() => {
+    let active = true
+    const updateMenu = () => { setLocalDishes(readMenuProducts()); fetchProducts().then(({ products: rows }) => { if (active) setDatabaseProducts(rows) }).catch(() => {}) }
+    fetchProducts().then(({ products: rows }) => { if (active) setDatabaseProducts(rows) }).catch(() => {})
+    window.addEventListener('tastybites-menu-updated', updateMenu)
+    window.addEventListener('storage', updateMenu)
+    return () => { active = false; window.removeEventListener('tastybites-menu-updated', updateMenu); window.removeEventListener('storage', updateMenu) }
+  }, [])
+  const liveDishes = useMemo(() => (databaseProducts || localDishes).map((dish, index) => ({ ...dish, id: dish._id && dish.legacyNumericId == null ? dish._id : stableProductId(dish.id, index), dbId: dish._id || null, image: dish.image?.startsWith('http') || dish.image?.startsWith('data:') ? dish.image : dish.image || pizzaProducts[index % pizzaProducts.length].image, popular: dish.popular ?? dish.featured, available: dish.available !== false })), [localDishes, databaseProducts])
+  const liveCategories = categories
   const [query, setQuery] = useState(persistedSession.query || '')
   const [menuFiltersOpen, setMenuFiltersOpen] = useState(false)
-  const [menuFilterDraft, setMenuFilterDraft] = useState(persistedSession.menuFilterDraft || { diet: 'all', cuisine: 'all', price: 'all', rating: 'all' })
-  const [menuFacetFilters, setMenuFacetFilters] = useState(persistedSession.menuFacetFilters || { diet: 'all', cuisine: 'all', price: 'all', rating: 'all' })
+  const menuFilterButtonRef = useRef(null)
+  const menuFilterPanelRef = useRef(null)
+  const [menuFilterDraft, setMenuFilterDraft] = useState({ category: 'all', availability: 'all', price: 'all', ...persistedSession.menuFilterDraft })
+  const [menuFacetFilters, setMenuFacetFilters] = useState({ availability: 'all', price: 'all', ...persistedSession.menuFacetFilters })
   const [menuSort, setMenuSort] = useState(persistedSession.menuSort || 'recommended')
+  useEffect(() => {
+    if (!menuFiltersOpen) return undefined
+    const closeOutside = (event) => {
+      if (menuFilterButtonRef.current?.contains(event.target) || menuFilterPanelRef.current?.contains(event.target)) return
+      setMenuFiltersOpen(false)
+    }
+    const closeEscape = (event) => { if (event.key === 'Escape') setMenuFiltersOpen(false) }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeEscape)
+    return () => { document.removeEventListener('pointerdown', closeOutside); document.removeEventListener('keydown', closeEscape) }
+  }, [menuFiltersOpen])
   const [cart, setCart] = useState(persistedSession.cart || {})
   const [selectedProduct, setSelectedProduct] = useState(() => {
-    const product = cartProducts.find((item) => item.id === persistedSession.selectedProductId)
+    const product = dishes.find((item) => item.id === persistedSession.selectedProductId)
     return product ? { ...product, ...productDetails[product.id] } : null
   })
   const [orderType, setOrderType] = useState(persistedSession.orderType || 'Dine-in')
@@ -252,8 +194,8 @@ function App() {
   const [notice, setNotice] = useState('')
   const [cartOpen, setCartOpen] = useState(Boolean(persistedSession.cartOpen))
   const cartIconRef = useRef(null)
-  const isAdminAuthenticated = () => window.localStorage.getItem('tastyAdminAuth') === 'true' || window.sessionStorage.getItem('tastyAdminAuth') === 'true'
-  const [page, setPage] = useState(() => window.location.pathname.startsWith('/admin') ? (isAdminAuthenticated() && window.location.pathname !== '/admin/login' ? 'adminDashboard' : 'adminLogin') : CUSTOMER_PAGES.has(persistedSession.page) ? persistedSession.page : 'menu')
+  const isAdminAuthenticated = () => Boolean(window.localStorage.getItem('tastyAdminToken') || window.sessionStorage.getItem('tastyAdminToken'))
+  const [page, setPage] = useState(() => window.location.pathname.startsWith('/admin') && window.location.pathname !== '/admin/login' ? (isAdminAuthenticated() ? 'adminDashboard' : 'customerLogin') : AUTH_PATHS[window.location.pathname] || (CUSTOMER_PAGES.has(persistedSession.page) ? persistedSession.page : 'menu'))
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [orderQuery, setOrderQuery] = useState(persistedSession.orderQuery || '')
   const [orderTypeFilter, setOrderTypeFilter] = useState(persistedSession.orderTypeFilter || 'All')
@@ -331,51 +273,87 @@ function App() {
 
   useEffect(() => {
     const syncAdminRoute = () => {
-      if (window.location.pathname.startsWith('/admin')) setPage(isAdminAuthenticated() && window.location.pathname !== '/admin/login' ? 'adminDashboard' : 'adminLogin')
-      else setPage('menu')
+      if (window.location.pathname.startsWith('/admin') && window.location.pathname !== '/admin/login') setPage(isAdminAuthenticated() ? 'adminDashboard' : 'customerLogin')
+      else setPage(AUTH_PATHS[window.location.pathname] || 'menu')
     }
     window.addEventListener('popstate', syncAdminRoute)
     return () => window.removeEventListener('popstate', syncAdminRoute)
   }, [])
 
-  const openAdminLogin = () => {
-    if (window.location.pathname !== '/admin/login') window.history.pushState({}, '', '/admin/login')
-    setPage('adminLogin')
+  useEffect(() => {
+    if (page !== 'orders' || !customerToken()) return undefined
+    const controller = new AbortController()
+    fetch('/api/customer/orders', { headers: { Accept: 'application/json', Authorization: `Bearer ${customerToken()}` }, signal: controller.signal })
+      .then(async (response) => { const body = await response.json().catch(() => ({})); if (!response.ok) throw new Error(body.message || 'Could not load your order history.'); return body.orders || [] })
+      .then((rows) => {
+        const statusName = (status) => ({ placed: 'Placed', pending_payment: 'Placed', accepted: 'Preparing', preparing: 'Preparing', ready_to_serve: 'Preparing', out_for_delivery: 'Out for Delivery', delivered: 'Delivered', completed: 'Completed', cancelled: 'Cancelled' })[status] || 'Placed'
+        const loaded = rows.map((order) => {
+          const date = new Date(order.createdAt)
+          const address = order.deliveryAddress || {}
+          return { id: order.orderId, type: order.orderType === 'dine_in' ? 'Dine-in' : 'Home Delivery', place: order.orderType === 'dine_in' ? `Table ${order.tableNumber || '—'}` : [address.house, address.street, address.city, address.pincode].filter(Boolean).join(', '), items: (order.items || []).flatMap((item) => Array.from({ length: Number(item.quantity || 1) }, () => item.id)), extra: 0, amount: Number(order.total || 0), date: date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }), time: date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), status: statusName(order.orderStatus) }
+        })
+        setPlacedOrders((current) => [...loaded, ...current.filter((item) => !loaded.some((row) => row.id === item.id))])
+      })
+      .catch((error) => { if (error.name !== 'AbortError') setNotice(error.message) })
+    return () => controller.abort()
+  }, [page])
+
+  const openLogin = () => {
+    if (window.location.pathname !== '/login') window.history.pushState({}, '', '/login')
+    setPage('customerLogin')
     setMobileMenuOpen(false)
     setCartOpen(false)
   }
 
-  const enterAdminDashboard = (remember) => {
+  const enterAdminDashboard = (remember, result) => {
     const storage = remember ? window.localStorage : window.sessionStorage
-    storage.setItem('tastyAdminAuth', 'true')
+    window.localStorage.removeItem('tastyAdminToken')
+    window.sessionStorage.removeItem('tastyAdminToken')
+    storage.setItem('tastyAdminToken', result.token)
     if (window.location.pathname !== '/admin/dashboard') window.history.pushState({}, '', '/admin/dashboard')
     setPage('adminDashboard')
   }
 
   const logoutAdmin = () => {
-    window.localStorage.removeItem('tastyAdminAuth')
-    window.sessionStorage.removeItem('tastyAdminAuth')
-    window.history.replaceState({}, '', '/admin/login')
-    setPage('adminLogin')
+    window.localStorage.removeItem('tastyAdminToken')
+    window.sessionStorage.removeItem('tastyAdminToken')
+    window.history.replaceState({}, '', '/login')
+    setPage('customerLogin')
   }
 
   const returnToMenu = () => {
-    if (window.location.pathname === '/admin/login') window.history.pushState({}, '', '/')
+    if (window.location.pathname.startsWith('/admin') || AUTH_PATHS[window.location.pathname]) window.history.pushState({}, '', '/')
     setPage('menu')
     setMobileMenuOpen(false)
   }
 
   const navigateToCustomerPage = (nextPage) => {
-    if (window.location.pathname === '/admin/login') window.history.pushState({}, '', '/')
+    if (window.location.pathname.startsWith('/admin') || AUTH_PATHS[window.location.pathname]) window.history.pushState({}, '', '/')
     setPage(nextPage)
     setCartOpen(false)
     setMobileMenuOpen(false)
   }
 
+  const navigateAuth = (nextPage, emailValue) => {
+    const path = AUTH_PATH_BY_PAGE[nextPage]
+    if (!path) return
+    const queryString = nextPage === 'customerVerify' && emailValue ? `?email=${encodeURIComponent(emailValue)}` : ''
+    window.history.pushState({}, '', `${path}${queryString}`)
+    setPage(nextPage); setSelectedProduct(null); setMobileMenuOpen(false); setCartOpen(false)
+  }
+
+  const enterCustomerMenu = (result, remember) => {
+    if (result.role === 'admin') { enterAdminDashboard(remember, result); return }
+    window.localStorage.removeItem('tastyCustomerToken')
+    window.sessionStorage.removeItem('tastyCustomerToken')
+    ;(remember ? window.localStorage : window.sessionStorage).setItem('tastyCustomerToken', result.token)
+    navigateToCustomerPage('menu')
+  }
+
   const submitSupportMessage = (event) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const subject = encodeURIComponent(`Tasty Bites — ${supportTopic}`)
+    const subject = encodeURIComponent(`Tasty Bites Pizza — ${supportTopic}`)
     const body = encodeURIComponent(`Name: ${form.get('name')}\nMobile: ${form.get('phone')}\nEmail: ${form.get('email') || 'Not provided'}\n\n${form.get('message')}`)
     setSupportFeedback('Opening your email app with this message. It will only be sent after you confirm there.')
     window.location.href = `mailto:${supportEmail}?subject=${subject}&body=${body}`
@@ -451,25 +429,21 @@ function App() {
   }
 
   const visibleDishes = useMemo(() => {
-    const filtered = dishes.filter((dish) => {
+    const filtered = liveDishes.filter((dish) => {
       const matchesCategory = category === 'All' || dish.category === category
       const matchesSearch = `${dish.name} ${dish.description} ${dish.category}`.toLowerCase().includes(query.trim().toLowerCase())
-      const matchesDiet = menuFacetFilters.diet === 'all' || (menuFacetFilters.diet === 'veg' ? dish.veg : !dish.veg)
-      const cuisine = offerItems.find((offer) => offer.dishId === dish.id)?.cuisine
-      const rating = offerItems.find((offer) => offer.dishId === dish.id)?.rating
-      const matchesCuisine = menuFacetFilters.cuisine === 'all' || cuisine === menuFacetFilters.cuisine
       const matchesPrice = menuFacetFilters.price === 'all' || (menuFacetFilters.price === 'under100' ? dish.price < 100 : menuFacetFilters.price === '100-200' ? dish.price >= 100 && dish.price <= 200 : menuFacetFilters.price === '200-300' ? dish.price > 200 && dish.price <= 300 : dish.price > 300)
-      const matchesRating = menuFacetFilters.rating === 'all' || (rating != null && rating >= Number(menuFacetFilters.rating))
-      return matchesCategory && matchesSearch && matchesDiet && matchesCuisine && matchesPrice && matchesRating
+      const matchesAvailability = menuFacetFilters.availability === 'all' || (menuFacetFilters.availability === 'available' ? dish.available : !dish.available)
+      return matchesCategory && matchesSearch && matchesPrice && matchesAvailability
     })
     if (menuSort === 'price-low') return filtered.sort((first, second) => first.price - second.price)
     if (menuSort === 'price-high') return filtered.sort((first, second) => second.price - first.price)
     if (menuSort === 'name') return filtered.sort((first, second) => first.name.localeCompare(second.name))
     if (menuSort === 'popular') return filtered.sort((first, second) => Number(second.popular) - Number(first.popular))
     return filtered
-  }, [category, query, menuFacetFilters, menuSort])
+  }, [category, query, menuFacetFilters, menuSort, liveDishes])
 
-  const cartEntries = cartProducts.filter((dish) => cart[dish.id] > 0).map((dish) => ({ ...dish, ...cartPriceOverrides[dish.id] }))
+  const cartEntries = liveDishes.filter((dish) => cart[dish.id] > 0).map((dish) => ({ ...dish, ...cartPriceOverrides[dish.id] }))
   const itemCount = cartEntries.reduce((total, dish) => total + cart[dish.id], 0)
   const subtotal = cartEntries.reduce((total, dish) => total + dish.price * cart[dish.id], 0)
   const tax = Math.round(subtotal * 0.05)
@@ -481,8 +455,9 @@ function App() {
     if (offer) setCartPriceOverrides((current) => ({ ...current, [id]: { name: offer.name, price: offer.price, description: offer.description, offerOriginalPrice: offer.originalPrice } }))
     else if (!nextQuantity) setCartPriceOverrides((current) => { const next = { ...current }; delete next[id]; return next })
   }
-  const addProductFromDetails = (product, quantity) => {
-    setQuantity(product.id, quantity)
+  const addProductFromDetails = (product, quantity, customization = {}) => {
+    setCart((current) => ({ ...current, [product.id]: (current[product.id] || 0) + quantity }))
+    setCartPriceOverrides((current) => ({ ...current, [product.id]: { price: customization.price ?? product.price, customization } }))
   }
   const clearCart = () => { setCart({}); setCartPriceOverrides({}) }
 
@@ -510,14 +485,14 @@ function App() {
     })
   }, [offerFilter, offersSearch, offersSort, offerFacetFilters])
 
-  const allOrders = [...placedOrders, ...sampleOrders.map((order) => ({ ...order, status: orderStatusOverrides[order.id] || order.status }))]
+  const allOrders = placedOrders.map((order) => ({ ...order, status: orderStatusOverrides[order.id] || order.status }))
   const filteredOrders = useMemo(() => allOrders.filter((order) => {
-    const matchesQuery = `${order.id} ${order.place} ${order.items.map((id) => cartProducts.find((dish) => dish.id === id)?.name).join(' ')}`.toLowerCase().includes(orderQuery.toLowerCase())
+    const matchesQuery = `${order.id} ${order.place} ${order.items.map((id) => liveDishes.find((dish) => dish.id === id)?.name).join(' ')}`.toLowerCase().includes(orderQuery.toLowerCase())
     const matchesType = orderTypeFilter === 'All' || (orderTypeFilter === 'Delivery' ? order.type === 'Home Delivery' : order.type === orderTypeFilter)
     const matchesStatus = statusFilter === 'All Status' || order.status === statusFilter
     const matchesDate = dateRange !== 'Last 7 days' || new Date(order.date).getTime() >= new Date('23 Oct 2026').getTime()
     return matchesQuery && matchesType && matchesStatus && matchesDate
-  }), [placedOrders, orderStatusOverrides, orderQuery, orderTypeFilter, statusFilter, dateRange])
+  }), [placedOrders, orderStatusOverrides, orderQuery, orderTypeFilter, statusFilter, dateRange, liveDishes])
   const pageOrders = filteredOrders.slice((ordersPage - 1) * 10, ordersPage * 10)
   const orderCounts = {
     total: allOrders.length,
@@ -559,11 +534,7 @@ function App() {
       setCancelError('This order can no longer be cancelled because its status has changed.')
       return
     }
-    const endpointTemplate = import.meta.env.VITE_ORDER_CANCEL_ENDPOINT?.trim()
-    if (!endpointTemplate) {
-      setCancelError('Order cancellation is not connected to the restaurant server yet. Please contact the restaurant to cancel this order.')
-      return
-    }
+    const endpointTemplate = import.meta.env.VITE_ORDER_CANCEL_ENDPOINT?.trim() || '/api/orders/:orderId/cancel'
     cancelRequestLock.current = true
     setCancelLoading(true)
     setCancelError('')
@@ -576,7 +547,7 @@ function App() {
       const response = await fetch(endpoint, {
         method: 'POST',
         credentials: 'include',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': cancelIdempotencyKeys.current[orderId] },
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': cancelIdempotencyKeys.current[orderId], 'X-Order-Token': selectedOrder.cancellationToken || '' },
         body: JSON.stringify({ reason: 'Customer requested cancellation' }),
       })
       const result = await response.json().catch(() => ({}))
@@ -620,25 +591,28 @@ function App() {
     setCartOpen(false)
   }
 
-  const submitDeliveryOrder = (event) => {
+  const submitDeliveryOrder = async (event) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     setCheckoutError('')
     const address = { fullName: form.get('fullName'), phone: form.get('phone'), house: form.get('house'), street: form.get('street'), city: form.get('city'), pincode: form.get('pincode') }
     const placedAt = new Date().toISOString()
-    const orderId = `TB${Math.floor(100000 + Math.random() * 900000)}`
     const snapshot = checkoutSnapshot()
-    const order = { orderId, items: snapshot, itemCount, subtotal, deliveryFee, tax, total: deliveryTotal, paymentMethod: 'payment_later', paymentStatus: 'pending', orderStatus: 'placed', deliveryAddress: address, deliveryNotes: form.get('deliveryNotes'), placedAt }
+    let order
+    try {
+      order = await createOrder({ orderType: 'delivery', items: snapshot, paymentMethod: 'payment_later', deliveryAddress: address, deliveryNotes: form.get('deliveryNotes'), specialInstructions: instructions }, getCheckoutKey())
+    } catch (error) { setCheckoutError(error instanceof Error ? error.message : 'We could not place your delivery order. Please try again.'); return }
+    const orderId = String(order.orderId)
     const date = new Date(placedAt)
-    setDeliveryPlacedOrder(order)
-    const historyOrder = { id: orderId, type: 'Home Delivery', place: `${address.house}, ${address.street}, ${address.city} ${address.pincode}`, items: snapshot.flatMap((item) => Array.from({ length: item.quantity }, () => item.id)), extra: 0, amount: deliveryTotal, date: date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }), time: date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), status: 'Placed' }
+    setDeliveryPlacedOrder({ ...order, itemCount, placedAt: order.createdAt || placedAt })
+    const historyOrder = { id: orderId, type: 'Home Delivery', place: `${address.house}, ${address.street}, ${address.city} ${address.pincode}`, items: snapshot.flatMap((item) => Array.from({ length: item.quantity }, () => item.id)), extra: 0, amount: Number(order.total), date: date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }), time: date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), status: 'Placed' }
     setPlacedOrders((current) => [historyOrder, ...current.filter((existing) => existing.id !== historyOrder.id)])
     clearCart()
     setInstructions('')
     setPage('deliveryConfirmation')
   }
 
-  const checkoutSnapshot = () => cartEntries.map((item) => ({ id: item.id, name: item.name, quantity: cart[item.id], price: item.price, image: item.image }))
+  const checkoutSnapshot = () => cartEntries.map((item) => ({ id: item.dbId || item.id, name: item.name, quantity: cart[item.id], price: item.price, image: item.image, customization: cartPriceOverrides[item.id]?.customization || null }))
   const recordPlacedOrder = (order) => {
     const placedAt = order.placedAt || new Date().toISOString()
     const date = new Date(placedAt)
@@ -648,7 +622,7 @@ function App() {
       id: String(order.orderId), type: 'Dine-in', place: `Table ${order.tableNumber}`,
       items: order.items.flatMap((item) => Array.from({ length: item.quantity }, () => item.id)), extra: 0,
       amount: order.total, date: date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-      time: date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), status,
+      time: date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), status, cancellationToken: order.cancellationToken,
     }
     setPlacedOrders((current) => [historyOrder, ...current.filter((existing) => existing.id !== historyOrder.id)])
   }
@@ -668,13 +642,12 @@ function App() {
   const submitCounterOrder = async () => {
     if (checkoutRequestLock.current) return
     if (!cartEntries.length) { setCheckoutError('Your cart is empty. Add an item before continuing.'); return }
-    const endpoint = import.meta.env.VITE_ORDER_CREATE_ENDPOINT
-    if (!endpoint) { setCheckoutError('Counter ordering is not connected to a backend yet. Your cart is still saved.'); return }
+    const endpoint = import.meta.env.VITE_ORDER_CREATE_ENDPOINT || '/api/orders'
     checkoutRequestLock.current = true
     setCheckoutLoading(true)
     setCheckoutError('')
     try {
-      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': getCheckoutKey() }, body: JSON.stringify(orderRequestBody('pay_at_counter')) })
+      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': getCheckoutKey(), ...(customerToken() ? { Authorization: `Bearer ${customerToken()}`} : {}) }, body: JSON.stringify(orderRequestBody('pay_at_counter')) })
       const data = await response.json().catch(() => null)
       if (!response.ok) throw new Error(data?.message || 'We could not place your order. Please try again.')
       if (!data?.orderId) throw new Error('The server did not return an order ID, so the order was not confirmed.')
@@ -695,13 +668,12 @@ function App() {
   const createOnlinePayment = async () => {
     if (checkoutRequestLock.current) return
     if (!cartEntries.length) { setCheckoutError('Your cart is empty. Add an item before continuing.'); return }
-    const endpoint = import.meta.env.VITE_PAYMENT_CREATE_ENDPOINT
-    if (!endpoint) { setCheckoutError('Online payments are not configured for this restaurant yet. Your cart is still saved.'); return }
+    const endpoint = import.meta.env.VITE_PAYMENT_CREATE_ENDPOINT || '/api/orders'
     checkoutRequestLock.current = true
     setCheckoutLoading(true)
     setCheckoutError('')
     try {
-      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': getCheckoutKey() }, body: JSON.stringify(orderRequestBody('upi')) })
+      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': getCheckoutKey(), ...(customerToken() ? { Authorization: `Bearer ${customerToken()}`} : {}) }, body: JSON.stringify(orderRequestBody('upi')) })
       const data = await response.json().catch(() => null)
       if (!response.ok) throw new Error(data?.message || 'We could not start your payment. Please try again.')
       if (!data?.orderId || (!data.qrCodeUrl && !data.paymentUrl)) throw new Error('The payment provider did not return a valid payment session.')
@@ -718,13 +690,12 @@ function App() {
 
   const verifyOnlinePayment = async () => {
     if (checkoutRequestLock.current) return
-    const endpoint = import.meta.env.VITE_PAYMENT_VERIFY_ENDPOINT
-    if (!endpoint) { setCheckoutError('Payment verification is not configured. Please contact the restaurant before leaving this page.'); return }
+    const endpoint = import.meta.env.VITE_PAYMENT_VERIFY_ENDPOINT || '/api/payments/verify'
     checkoutRequestLock.current = true
     setCheckoutLoading(true)
     setCheckoutError('')
     try {
-      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': getCheckoutKey() }, body: JSON.stringify({ orderId: paymentSession?.orderId, paymentReference: paymentSession?.paymentReference, tableNumber: checkoutTableNumber }) })
+      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': getCheckoutKey(), ...(customerToken() ? { Authorization: `Bearer ${customerToken()}`} : {}) }, body: JSON.stringify({ orderId: paymentSession?.orderId, paymentReference: paymentSession?.paymentReference, tableNumber: checkoutTableNumber }) })
       const data = await response.json().catch(() => null)
       if (!response.ok) throw new Error(data?.message || 'Payment is not confirmed yet. Complete payment and try again.')
       if (data?.verified !== true || String(data.paymentStatus).toLowerCase() !== 'paid') throw new Error('Payment is not confirmed yet. Complete payment and try again.')
@@ -767,11 +738,11 @@ function App() {
   }
 
   return (
-    page === 'adminDashboard' ? <AdminDashboard onLogout={logoutAdmin} /> : <div className={`app-shell ${page === 'orders' ? 'orders-mode' : ''} ${page === 'offers' ? 'offers-mode' : ''} ${page === 'waiter' ? 'waiter-mode' : ''} ${page === 'help' ? 'help-mode' : ''} ${page === 'adminLogin' ? 'admin-login-mode' : ''} ${mobileBottomNavVisible ? 'mobile-bottom-nav-visible' : ''} ${['payment', 'onlinePayment', 'confirmation', 'deliveryCheckout', 'deliveryConfirmation', 'deliveryTracking'].includes(page) ? 'checkout-mode' : ''}`}>
+    page === 'adminDashboard' ? <AdminDashboard onLogout={logoutAdmin} /> : <div className={`app-shell ${page === 'orders' ? 'orders-mode' : ''} ${page === 'offers' ? 'offers-mode' : ''} ${page === 'waiter' ? 'waiter-mode' : ''} ${page === 'help' ? 'help-mode' : ''} ${page === 'adminLogin' ? 'admin-login-mode' : ''} ${AUTH_MODES[page] ? 'auth-page-mode' : ''} ${mobileBottomNavVisible ? 'mobile-bottom-nav-visible' : ''} ${['payment', 'onlinePayment', 'confirmation', 'deliveryCheckout', 'deliveryConfirmation', 'deliveryTracking', ...Object.keys(AUTH_MODES)].includes(page) ? 'checkout-mode' : ''}`}>
       <aside className="sidebar">
         <a className="brand" href="#menu" aria-label="Tasty Bites home">
           <span className="brand-mark"><ChefHat size={27} strokeWidth={2.1} /></span>
-          <span className="brand-type"><strong>Tasty <i>Bites</i></strong><small>RESTAURANT</small></span>
+          <span className="brand-type"><strong>Tasty <i>Bites Pizza</i></strong><small>PIZZA KITCHEN</small></span>
         </a>
         <nav className="side-nav" aria-label="Main navigation">
           <button className={`side-link ${page === 'menu' || ['payment', 'onlinePayment', 'confirmation', 'deliveryCheckout', 'deliveryConfirmation'].includes(page) ? 'active' : ''}`} onClick={() => navigateToCustomerPage('menu')}><Grid2X2 size={19} /><span>Menu</span></button>
@@ -785,49 +756,49 @@ function App() {
           <p><Clock3 size={17} /> 10:00 AM – 11:00 PM</p>
           <p className="open-status"><span /> Open Now</p>
         </section>
-        <button type="button" className="admin-login-link" onClick={openAdminLogin}><Shield size={18} strokeWidth={2.1} /><span>Admin Login</span><ArrowRight size={15} className="admin-login-arrow" /></button>
+        <button type="button" className="admin-login-link" onClick={openLogin}><Shield size={18} strokeWidth={2.1} /><span>Login</span><ArrowRight size={15} className="admin-login-arrow" /></button>
       </aside>
 
       {mobileMenuOpen && <div className="mobile-nav-backdrop" onClick={() => setMobileMenuOpen(false)}>
         <nav className="mobile-drawer" aria-label="Mobile navigation" onClick={(event) => event.stopPropagation()}>
-          <div className="mobile-drawer-heading"><span className="brand-mark"><ChefHat size={22} /></span><strong>Tasty <i>Bites</i></strong><button type="button" className="icon-button" aria-label="Close navigation" onClick={() => setMobileMenuOpen(false)}><X size={19} /></button></div>
+          <div className="mobile-drawer-heading"><span className="brand-mark"><ChefHat size={22} /></span><strong>Tasty <i>Bites Pizza</i></strong><button type="button" className="icon-button" aria-label="Close navigation" onClick={() => setMobileMenuOpen(false)}><X size={19} /></button></div>
           <button type="button" className="mobile-drawer-link" onClick={() => navigateToCustomerPage('menu')}><Grid2X2 size={18} />Menu</button>
           <button type="button" className="mobile-drawer-link" onClick={() => { setOrdersPage(1); navigateToCustomerPage('orders') }}><Clock3 size={18} />My Orders</button>
           <button type="button" className="mobile-drawer-link" onClick={() => navigateToCustomerPage('offers')}><BadgePercent size={18} />Offers</button>
           <button type="button" className="mobile-drawer-link" onClick={() => navigateToCustomerPage('waiter')}><ConciergeBell size={18} />Call Waiter</button>
           <button type="button" className="mobile-drawer-link" onClick={() => navigateToCustomerPage('help')}><Headphones size={18} />Help &amp; Support</button>
-          <button type="button" className="mobile-drawer-admin" onClick={openAdminLogin}><Shield size={18} />Admin Login</button>
+          <button type="button" className="mobile-drawer-admin" onClick={openLogin}><Shield size={18} />Login</button>
         </nav>
       </div>}
 
-      {page === 'adminLogin' ? <AdminLoginPage onBack={returnToMenu} onLogin={enterAdminDashboard} /> : page === 'offers' ? <main className="offers-area" id="offers">
-        <div className="mobile-brand"><button type="button" className="mobile-menu-toggle" aria-label="Open navigation" onClick={() => setMobileMenuOpen(true)}><Menu size={21} /></button><a className="brand" href="#menu" onClick={(event) => { event.preventDefault(); setPage('menu') }}><span className="brand-mark"><ChefHat size={25} /></span><span className="brand-type"><strong>Tasty <i>Bites</i></strong><small>RESTAURANT</small></span></a><button type="button" className="mobile-action" onClick={() => navigateToCustomerPage('waiter')} aria-label="Call waiter" title="Call waiter"><ConciergeBell size={20} /></button></div>
+      {AUTH_MODES[page] ? <CustomerAuthPages mode={AUTH_MODES[page]} onModeChange={(mode, emailValue) => navigateAuth(({ login: 'customerLogin', signup: 'customerSignup', forgot: 'customerForgot', verify: 'customerVerify', reset: 'customerReset' })[mode], emailValue)} onLogin={enterCustomerMenu} /> : page === 'offers' ? <main className="offers-area" id="offers">
+        <div className="mobile-brand"><button type="button" className="mobile-menu-toggle" aria-label="Open navigation" onClick={() => setMobileMenuOpen(true)}><Menu size={21} /></button><a className="brand" href="#menu" onClick={(event) => { event.preventDefault(); setPage('menu') }}><span className="brand-mark"><ChefHat size={25} /></span><span className="brand-type"><strong>Tasty <i>Bites Pizza</i></strong><small>PIZZA KITCHEN</small></span></a><button type="button" className="mobile-action" onClick={() => navigateToCustomerPage('waiter')} aria-label="Call waiter" title="Call waiter"><ConciergeBell size={20} /></button></div>
         <div className="offers-topbar">
-          <label className="offers-search"><Search size={20} /><input value={offersSearch} onChange={(event) => setOffersSearch(event.target.value)} placeholder="Search for dishes..." aria-label="Search offers" />{offersSearch && <button className="icon-button subtle" onClick={() => setOffersSearch('')} aria-label="Clear offer search"><X size={16} /></button>}</label>
+          <label className="offers-search"><Search size={20} /><input value={offersSearch} onChange={(event) => setOffersSearch(event.target.value)} placeholder="Search artisan pizzas..." aria-label="Search offers" />{offersSearch && <button className="icon-button subtle" onClick={() => setOffersSearch('')} aria-label="Clear offer search"><X size={16} /></button>}</label>
         </div>
         <OffersFilter active={offerFilter} setActive={setOfferFilter} counts={offerCounts} sortBy={offersSort} setSortBy={setOffersSort} open={offersFiltersOpen} setOpen={setOffersFiltersOpen} draft={offerFilterDraft} setDraft={setOfferFilterDraft} apply={() => { setOfferFacetFilters(offerFilterDraft); setOffersFiltersOpen(false) }} clear={() => { const empty = { diet: 'all', cuisine: 'all', price: 'all', rating: 'all' }; setOfferFilterDraft(empty); setOfferFacetFilters(empty) }} />
         <div className="offers-grid grid gap-4 sm:gap-5">
-          {visibleOffers.map((offer) => <OfferCard key={offer.dishId} offer={offer} quantity={cart[offer.dishId] || 0} onQuantityChange={(delta) => setQuantity(offer.dishId, delta, delta > 0 ? offer : null)} />)}
+          {visibleOffers.map((offer) => <OfferCard key={offer.dishId} offer={offer} quantity={cart[offer.dishId] || 0} onQuantityChange={(delta) => { if (delta > 0 && !cart[offer.dishId]) { const dish = liveDishes.find((item) => item.id === offer.dishId); if (dish) setSelectedProduct({ ...dish, ...productDetails[dish.id], price: offer.price, oldPrice: offer.originalPrice }) } else setQuantity(offer.dishId, delta, null) }} />)}
           {!visibleOffers.length && <div className="offers-empty"><Search size={25} /><h2>No offers found</h2><p>Try another search or switch to a different offer filter.</p><button onClick={() => { setOffersSearch(''); setOfferFilter('All Offers') }}>Show all offers</button></div>}
         </div>
       </main> : page === 'menu' ? <main className="menu-area" id="menu">
-        <div className="mobile-brand"><button type="button" className="mobile-menu-toggle" aria-label="Open navigation" onClick={() => setMobileMenuOpen(true)}><Menu size={21} /></button><a className="brand" href="#menu"><span className="brand-mark"><ChefHat size={25} /></span><span className="brand-type"><strong>Tasty <i>Bites</i></strong><small>RESTAURANT</small></span></a><button type="button" className="mobile-action" onClick={() => navigateToCustomerPage('waiter')} aria-label="Call waiter" title="Call waiter"><ConciergeBell size={20} /></button></div>
+        <div className="mobile-brand"><button type="button" className="mobile-menu-toggle" aria-label="Open navigation" onClick={() => setMobileMenuOpen(true)}><Menu size={21} /></button><a className="brand" href="#menu"><span className="brand-mark"><ChefHat size={25} /></span><span className="brand-type"><strong>Tasty <i>Bites Pizza</i></strong><small>PIZZA KITCHEN</small></span></a><button type="button" className="mobile-action" onClick={() => navigateToCustomerPage('waiter')} aria-label="Call waiter" title="Call waiter"><ConciergeBell size={20} /></button></div>
         <div className="search-row">
-          <label className="search-box"><Search size={20} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search for dishes..." aria-label="Search dishes" />{query && <button aria-label="Clear search" className="icon-button subtle" onClick={() => setQuery('')}><X size={16} /></button>}</label>
+          <label className="search-box"><Search size={20} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search artisan pizzas..." aria-label="Search pizzas" />{query && <button aria-label="Clear search" className="icon-button subtle" onClick={() => setQuery('')}><X size={16} /></button>}</label>
         </div>
         <div className="menu-nav-row">
           <div className="category-row" role="tablist" aria-label="Menu categories">
-            {categories.map(({ name, icon: Icon }) => <button key={name} role="tab" aria-selected={category === name} className={`category-chip ${name === 'All' ? 'category-chip-all' : ''} ${category === name ? 'chosen' : ''}`} onClick={() => setCategory(name)}><Icon size={18} strokeWidth={2} aria-hidden="true" /><span>{name}</span></button>)}
+            {liveCategories.map(({ name, icon: Icon }) => <button key={name} role="tab" aria-selected={category === name} className={`category-chip ${name === 'All' ? 'category-chip-all' : ''} ${category === name ? 'chosen' : ''}`} onClick={() => { setCategory(name); setMenuFilterDraft((draft) => ({ ...draft, category: name === 'All' ? 'all' : name })) }}><Icon size={18} strokeWidth={2} aria-hidden="true" /><span>{name}</span></button>)}
           </div>
           <div className="menu-control-group">
           <div className="menu-filter-wrap">
-            <button className={`filter-button ${Object.values(menuFacetFilters).some((value) => value !== 'all') || menuFiltersOpen ? 'selected' : ''}`} onClick={() => setMenuFiltersOpen((open) => !open)} aria-label="Filter menu dishes" aria-expanded={menuFiltersOpen} aria-controls="menu-filter-panel"><SlidersHorizontal size={18} /><span>Filters</span><ChevronDown size={14} className={menuFiltersOpen ? 'turned' : ''} /></button>
+            <button ref={menuFilterButtonRef} className={`filter-button ${menuFilterDraft.category !== 'all' || Object.values(menuFacetFilters).some((value) => value !== 'all') || menuFiltersOpen ? 'selected' : ''}`} onClick={() => setMenuFiltersOpen((open) => !open)} aria-label="Filter menu dishes" aria-expanded={menuFiltersOpen} aria-controls="menu-filter-panel"><SlidersHorizontal size={18} /><span>Filters</span><ChevronDown size={14} className={menuFiltersOpen ? 'turned' : ''} /></button>
           </div>
           <label className="menu-sort"><ArrowUpDown size={17} /><span>Sort By</span><select value={menuSort} onChange={(event) => setMenuSort(event.target.value)} aria-label="Sort menu dishes"><option value="recommended">Recommended</option><option value="popular">Popular first</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select><ChevronDown size={14} /></label>
           </div>
         </div>
-        {menuFiltersOpen && <MenuFilterPanel draft={menuFilterDraft} setDraft={setMenuFilterDraft} clear={() => { const empty = { diet: 'all', cuisine: 'all', price: 'all', rating: 'all' }; setMenuFilterDraft(empty); setMenuFacetFilters(empty) }} apply={() => { setMenuFacetFilters(menuFilterDraft); setMenuFiltersOpen(false) }} />}
-        <div className="section-heading"><div><h1>{category === 'All' ? 'All Items' : category}</h1><p>Fresh from our kitchen, made just for you.</p></div><span className="item-count">{visibleDishes.length} items</span></div>
+        {menuFiltersOpen && <MenuFilterPanel panelRef={menuFilterPanelRef} draft={menuFilterDraft} setDraft={setMenuFilterDraft} clear={() => { const empty = { category: 'all', availability: 'all', price: 'all' }; setMenuFilterDraft(empty); setMenuFacetFilters({ availability: 'all', price: 'all' }); setCategory('All') }} apply={() => { setCategory(menuFilterDraft.category === 'all' ? 'All' : menuFilterDraft.category); setMenuFacetFilters({ availability: menuFilterDraft.availability, price: menuFilterDraft.price }); setMenuFiltersOpen(false) }} />}
+        <div className="section-heading"><div><h1>{category === 'All' ? 'Our Pizza Menu' : category}</h1><p>Slow-fermented dough, bright ingredients, baked fresh to order.</p></div><span className="item-count">{visibleDishes.length} items</span></div>
         <div className="product-grid">
           {visibleDishes.map((dish) => (
             <article className={`product-card product-card-color-glow product-card-color-glow-${dish.id % 3}`} key={dish.id} tabIndex={0} aria-label={`View details for ${dish.name}`} aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setSelectedProduct({ ...dish, ...productDetails[dish.id] }) }} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setSelectedProduct({ ...dish, ...productDetails[dish.id] }) } }}>
@@ -836,12 +807,14 @@ function App() {
                 <span className={`diet-mark ${dish.veg ? 'veg' : 'nonveg'}`} title={dish.veg ? 'Vegetarian' : 'Non-vegetarian'}>{dish.veg ? <span /> : <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11 10H1L6 1Z" /></svg>}</span>
                 <span className="rating-badge"><Star size={15} fill="currentColor" /> 4.4</span>
                 {dish.off && <span className="discount-ribbon-wrap"><i className="discount-ribbon-tail" aria-hidden="true" /><span className="discount-ribbon"><b>{dish.off}</b></span></span>}
-                {dish.popular && <span className="popular-tag"><Flame size={12} fill="currentColor" /> Popular</span>}
+                {dish.popular && <span className="popular-tag"><Flame size={12} fill="currentColor" /> Bestseller</span>}
+                {dish.spiceLevel > 0 && <span className="pizza-spice-tag">🌶 {'●'.repeat(Math.min(3, dish.spiceLevel))}</span>}
+                {dish.available === false && <span className="menu-status-badge inactive">Out of stock</span>}
               </div>
-                <div className="product-copy"><h2>{dish.name}</h2><p>{dish.description}</p><div className="product-footer"><div className="price-stack"><strong>{money(dish.price)}</strong>{dish.oldPrice && <del>{money(dish.oldPrice)}</del>}</div>{cart[dish.id] ? <div className="quantity-control" aria-label={`${dish.name} quantity`}><button onClick={(event) => { event.stopPropagation(); setQuantity(dish.id, -1) }} aria-label={`Remove one ${dish.name}`}><Minus size={15} /></button><span>{cart[dish.id]}</span><button onClick={(event) => { event.stopPropagation(); setQuantity(dish.id, 1) }} aria-label={`Add one ${dish.name}`}><Plus size={15} /></button></div> : <button className="add-button" onClick={(event) => { event.stopPropagation(); setQuantity(dish.id, 1) }}>Add <Plus size={15} strokeWidth={2.5} /></button>}</div></div>
+                <div className="product-copy"><h2>{dish.name}</h2><p>{dish.description}</p><div className="product-footer"><div className="price-stack"><strong>{money(cartPriceOverrides[dish.id]?.price ?? dish.price)}</strong>{dish.oldPrice && <del>{money(dish.oldPrice)}</del>}</div>{cart[dish.id] ? <div className="quantity-control" aria-label={`${dish.name} quantity`}><button onClick={(event) => { event.stopPropagation(); setQuantity(dish.id, -1) }} aria-label={`Remove one ${dish.name}`}><Minus size={15} /></button><span>{cart[dish.id]}</span><button disabled={dish.available === false} onClick={(event) => { event.stopPropagation(); setQuantity(dish.id, 1) }} aria-label={`Add one ${dish.name}`}><Plus size={15} /></button></div> : <button className="add-button" disabled={dish.available === false} onClick={(event) => { event.stopPropagation(); setSelectedProduct({ ...dish, ...productDetails[dish.id] }) }}>{dish.available === false ? 'Out of stock' : <>Customize <Plus size={15} strokeWidth={2.5} /></>}</button>}</div></div>
             </article>
           ))}
-          {!visibleDishes.length && <div className="empty-menu"><span><Search size={23} /></span><h2>No dishes found</h2><p>Try another search or choose a different category.</p><button onClick={() => { setQuery(''); setCategory('All'); const empty = { diet: 'all', cuisine: 'all', price: 'all', rating: 'all' }; setMenuFilterDraft(empty); setMenuFacetFilters(empty); setMenuSort('recommended') }}>Show all dishes</button></div>}
+          {!visibleDishes.length && <div className="empty-menu"><span><Search size={23} /></span><h2>No pizzas found</h2><p>Try another search or adjust the category, availability, or price filters.</p><button onClick={() => { setQuery(''); setCategory('All'); const empty = { category: 'all', availability: 'all', price: 'all' }; setMenuFilterDraft(empty); setMenuFacetFilters({ availability: 'all', price: 'all' }); setMenuSort('recommended') }}>Show all pizzas</button></div>}
         </div>
       </main> : page === 'deliveryCheckout' ? <DeliveryCheckoutPage items={cartEntries.map((item) => ({ ...item, quantity: cart[item.id] }))} itemCount={itemCount} subtotal={subtotal} tax={tax} deliveryFee={deliveryFee} total={deliveryTotal} formatMoney={money} onBack={backToCart} onPlaceOrder={submitDeliveryOrder} loading={checkoutLoading} error={checkoutError} /> : page === 'deliveryConfirmation' ? <DeliveryConfirmationPage order={deliveryPlacedOrder} formatMoney={money} onTrack={() => setPage('deliveryTracking')} onSupport={() => setPage('help')} /> : page === 'deliveryTracking' ? <DeliveryTrackingPage order={deliveryPlacedOrder} formatMoney={money} onBack={() => setPage('deliveryConfirmation')} onSupport={() => setPage('help')} /> : ['payment', 'onlinePayment', 'confirmation'].includes(page) ? <DineInPaymentPage
         stage={page}
@@ -866,7 +839,7 @@ function App() {
         placedOrder={placedOrder}
         formatMoney={money}
       /> : page === 'help' ? <main className="help-area" id="help">
-        <div className="mobile-brand"><button type="button" className="mobile-menu-toggle" aria-label="Open navigation" onClick={() => setMobileMenuOpen(true)}><Menu size={21} /></button><a className="brand" href="#menu" onClick={(event) => { event.preventDefault(); setPage('menu') }}><span className="brand-mark"><ChefHat size={25} /></span><span className="brand-type"><strong>Tasty <i>Bites</i></strong><small>RESTAURANT</small></span></a><button type="button" className="mobile-action" onClick={() => navigateToCustomerPage('waiter')} aria-label="Call waiter" title="Call waiter"><ConciergeBell size={20} /></button></div>
+        <div className="mobile-brand"><button type="button" className="mobile-menu-toggle" aria-label="Open navigation" onClick={() => setMobileMenuOpen(true)}><Menu size={21} /></button><a className="brand" href="#menu" onClick={(event) => { event.preventDefault(); setPage('menu') }}><span className="brand-mark"><ChefHat size={25} /></span><span className="brand-type"><strong>Tasty <i>Bites Pizza</i></strong><small>PIZZA KITCHEN</small></span></a><button type="button" className="mobile-action" onClick={() => navigateToCustomerPage('waiter')} aria-label="Call waiter" title="Call waiter"><ConciergeBell size={20} /></button></div>
         <div className="mobile-page-nav offers-mobile-page-nav"><button onClick={() => setPage('menu')}>Menu</button><button onClick={() => { setPage('orders'); setOrdersPage(1) }}>My Orders</button><button className="selected" onClick={() => setPage('help')}>Help</button></div>
         <header className="help-heading"><h1>Help &amp; <em>Support</em></h1><p>Have a question or need assistance? We’re always ready to help you.</p></header>
         <div className="help-main-grid">
@@ -899,7 +872,7 @@ function App() {
           <div className="help-topic-grid">{helpTopics.map(({ title, description, icon: Icon, tone, subject }) => <button key={title} className={`help-topic ${tone}`} onClick={() => selectSupportTopic(subject)}><span className="help-topic-icon"><Icon size={23} /></span><span className="help-topic-copy"><strong>{title}</strong><small>{description}</small></span><ChevronRight size={19} /></button>)}</div>
         </section>
       </main> : page === 'waiter' ? <main className="waiter-area" id="waiter">
-        <div className="mobile-brand"><button type="button" className="mobile-menu-toggle" aria-label="Open navigation" onClick={() => setMobileMenuOpen(true)}><Menu size={21} /></button><a className="brand" href="#menu" onClick={(event) => { event.preventDefault(); setPage('menu') }}><span className="brand-mark"><ChefHat size={25} /></span><span className="brand-type"><strong>Tasty <i>Bites</i></strong><small>RESTAURANT</small></span></a><button type="button" className="mobile-action" onClick={() => navigateToCustomerPage('waiter')} aria-label="Call waiter" title="Call waiter"><ConciergeBell size={20} /></button></div>
+        <div className="mobile-brand"><button type="button" className="mobile-menu-toggle" aria-label="Open navigation" onClick={() => setMobileMenuOpen(true)}><Menu size={21} /></button><a className="brand" href="#menu" onClick={(event) => { event.preventDefault(); setPage('menu') }}><span className="brand-mark"><ChefHat size={25} /></span><span className="brand-type"><strong>Tasty <i>Bites Pizza</i></strong><small>PIZZA KITCHEN</small></span></a><button type="button" className="mobile-action" onClick={() => navigateToCustomerPage('waiter')} aria-label="Call waiter" title="Call waiter"><ConciergeBell size={20} /></button></div>
         <div className="mobile-page-nav"><button onClick={() => setPage('menu')}>Menu</button><button onClick={() => setPage('orders')}>My Orders</button><button className="selected" onClick={() => setPage('waiter')}>Call Waiter</button></div>
         <section className="waiter-card" aria-labelledby="waiter-title">
           <BellAnimation ringing={bellRinging} />
@@ -914,7 +887,7 @@ function App() {
           </div>
         </section>
       </main> : <main className="orders-area" id="orders">
-        <div className="mobile-brand"><button type="button" className="mobile-menu-toggle" aria-label="Open navigation" onClick={() => setMobileMenuOpen(true)}><Menu size={21} /></button><a className="brand" href="#menu" onClick={(event) => { event.preventDefault(); setPage('menu') }}><span className="brand-mark"><ChefHat size={25} /></span><span className="brand-type"><strong>Tasty <i>Bites</i></strong><small>RESTAURANT</small></span></a><button type="button" className="mobile-action" onClick={() => navigateToCustomerPage('waiter')} aria-label="Call waiter" title="Call waiter"><ConciergeBell size={20} /></button></div>
+        <div className="mobile-brand"><button type="button" className="mobile-menu-toggle" aria-label="Open navigation" onClick={() => setMobileMenuOpen(true)}><Menu size={21} /></button><a className="brand" href="#menu" onClick={(event) => { event.preventDefault(); setPage('menu') }}><span className="brand-mark"><ChefHat size={25} /></span><span className="brand-type"><strong>Tasty <i>Bites Pizza</i></strong><small>PIZZA KITCHEN</small></span></a><button type="button" className="mobile-action" onClick={() => navigateToCustomerPage('waiter')} aria-label="Call waiter" title="Call waiter"><ConciergeBell size={20} /></button></div>
         <div className="orders-toolbar"><label className="orders-search"><Search size={19} /><input value={orderQuery} onChange={(event) => { setOrderQuery(event.target.value); setOrdersPage(1) }} placeholder="Search by Order ID, Table No, or items..." aria-label="Search orders" />{orderQuery && <button className="icon-button subtle" aria-label="Clear search" onClick={() => setOrderQuery('')}><X size={16} /></button>}</label><label className="date-select"><CalendarDays size={18} /><select value={dateRange} onChange={(event) => setDateRange(event.target.value)} aria-label="Date range"><option>Last 30 days</option><option>Last 7 days</option><option>All time</option></select><ChevronDown size={15} /></label></div>
         <header className="orders-heading"><h1>My Orders</h1><p>View and track all your restaurant orders</p></header>
         <div className="order-summary">
@@ -924,15 +897,15 @@ function App() {
           <article className="summary-card summary-cancelled"><span className="summary-icon"><CircleX size={29} /></span><div><strong>{orderCounts.cancelled}</strong><span>Cancelled</span></div></article>
         </div>
         <div className="orders-controls"><div className="order-type-tabs" role="tablist" aria-label="Filter by order type">{[{ label: 'All', count: orderCounts.total, icon: ListIcon }, { label: 'Dine-in', count: orderCounts.dineIn, icon: Utensils }, { label: 'Delivery', count: orderCounts.delivery, icon: Truck }].map(({ label, count, icon: Icon }) => <button key={label} className={`order-tab ${orderTypeFilter === label ? 'active' : ''}`} onClick={() => { setOrderTypeFilter(label); setOrdersPage(1) }} role="tab" aria-selected={orderTypeFilter === label}><Icon size={19} />{label} ({count})</button>)}</div><div className="order-selects"><label className="filter-select"><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setOrdersPage(1) }} aria-label="Filter by order status"><option>All Status</option><option>Completed</option><option>Delivered</option><option>Preparing</option><option>Placed</option><option>Cancelled</option></select><ChevronDown size={15} /></label><label className="date-select date-secondary"><CalendarDays size={17} /><select value={dateRange} onChange={(event) => setDateRange(event.target.value)} aria-label="Date range"><option>Last 30 days</option><option>Last 7 days</option><option>All time</option></select><ChevronDown size={15} /></label></div></div>
-        <div className="orders-table-wrap"><table className="orders-table"><thead><tr><th>#</th><th>Order ID</th><th>Type</th><th>Table / Address</th><th>Items</th><th>Amount</th><th>Date &amp; Time</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pageOrders.map((order, index) => <tr key={order.id} className={order.status === 'Preparing' ? 'row-preparing' : ''}><td>{(ordersPage - 1) * 10 + index + 1}</td><td className="order-id">#{order.id}</td><td><span className={`order-kind ${order.type === 'Dine-in' ? 'kind-dine' : 'kind-delivery'}`}>{order.type === 'Dine-in' ? <Utensils size={15} /> : <House size={15} />}{order.type}</span></td><td className="order-place">{order.place}</td><td><div className="order-thumbs">{order.items.map((dishId) => { const dish = cartProducts.find((item) => item.id === dishId); return <img key={dishId} src={photo(dish.image, 90)} alt={dish.name} title={dish.name} /> })}{order.extra > 0 && <span>+{order.extra}</span>}</div><small className="order-item-count">{order.items.length + order.extra} items</small></td><td className="order-amount">{money(order.amount)}</td><td className="order-date">{order.date}<small>{order.time}</small></td><td><StatusBadge status={order.status} /></td><td><button className="view-order" onClick={() => { setSelectedOrder(order); setCancelConfirmOpen(false); setCancelError(''); setCancelSuccess('') }}><Eye size={16} />View <ChevronRight size={16} /></button></td></tr>)}{!pageOrders.length && <tr><td colSpan="9"><div className="orders-empty"><Search size={22} /><strong>No matching orders</strong><span>Try another search or change your filters.</span><button onClick={() => { setOrderQuery(''); setOrderTypeFilter('All'); setStatusFilter('All Status') }}>Clear filters</button></div></td></tr>}</tbody></table></div>
+        <div className="orders-table-wrap"><table className="orders-table"><thead><tr><th>#</th><th>Order ID</th><th>Type</th><th>Table / Address</th><th>Items</th><th>Amount</th><th>Date &amp; Time</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pageOrders.map((order, index) => <tr key={order.id} className={order.status === 'Preparing' ? 'row-preparing' : ''}><td>{(ordersPage - 1) * 10 + index + 1}</td><td className="order-id">#{order.id}</td><td><span className={`order-kind ${order.type === 'Dine-in' ? 'kind-dine' : 'kind-delivery'}`}>{order.type === 'Dine-in' ? <Utensils size={15} /> : <House size={15} />}{order.type}</span></td><td className="order-place">{order.place}</td><td><div className="order-thumbs">{order.items.map((dishId) => { const dish = liveDishes.find((item) => item.id === dishId) || liveDishes[0]; return <img key={dishId} src={photo(dish?.image, 90)} alt={dish?.name || 'Pizza'} title={dish?.name || 'Pizza'} /> })}{order.extra > 0 && <span>+{order.extra}</span>}</div><small className="order-item-count">{order.items.length + order.extra} items</small></td><td className="order-amount">{money(order.amount)}</td><td className="order-date">{order.date}<small>{order.time}</small></td><td><StatusBadge status={order.status} /></td><td><button className="view-order" onClick={() => { setSelectedOrder(order); setCancelConfirmOpen(false); setCancelError(''); setCancelSuccess('') }}><Eye size={16} />View <ChevronRight size={16} /></button></td></tr>)}{!pageOrders.length && <tr><td colSpan="9"><div className="orders-empty"><Search size={22} /><strong>No matching orders</strong><span>Try another search or change your filters.</span><button onClick={() => { setOrderQuery(''); setOrderTypeFilter('All'); setStatusFilter('All Status') }}>Clear filters</button></div></td></tr>}</tbody></table></div>
         <div className="orders-pagination"><span>Showing {filteredOrders.length ? (ordersPage - 1) * 10 + 1 : 0}–{Math.min(ordersPage * 10, filteredOrders.length)} of {filteredOrders.length} orders</span><div><button aria-label="Previous page" disabled={ordersPage === 1} onClick={() => setOrdersPage((n) => n - 1)}><ChevronLeft size={18} /></button>{filteredOrders.length > 10 ? <><button className={ordersPage === 1 ? 'page-current' : ''} aria-current={ordersPage === 1 ? 'page' : undefined} onClick={() => setOrdersPage(1)}>1</button><button className={ordersPage === 2 ? 'page-current' : ''} aria-current={ordersPage === 2 ? 'page' : undefined} onClick={() => setOrdersPage(2)}>2</button></> : <button className="page-current" aria-current="page">1</button>}<button aria-label="Next page" disabled={ordersPage * 10 >= filteredOrders.length} onClick={() => setOrdersPage((n) => n + 1)}><ChevronRight size={18} /></button></div></div>
       </main>}
 
-      <aside className={`cart-panel ${cartOpen ? 'cart-panel-open' : ''} ${page === 'orders' || page === 'help' || page === 'adminLogin' || ['payment', 'onlinePayment', 'confirmation', 'deliveryCheckout', 'deliveryConfirmation', 'deliveryTracking'].includes(page) ? 'cart-panel-hidden' : ''}`} id="cart" aria-label="Your cart">
+      <aside className={`cart-panel ${cartOpen ? 'cart-panel-open' : ''} ${page === 'orders' || page === 'help' || page === 'adminLogin' || Boolean(AUTH_MODES[page]) || ['payment', 'onlinePayment', 'confirmation', 'deliveryCheckout', 'deliveryConfirmation', 'deliveryTracking'].includes(page) ? 'cart-panel-hidden' : ''}`} id="cart" aria-label="Your cart">
         <div className="cart-header"><div><span className="cart-icon" ref={cartIconRef}><ShoppingCart size={24} /></span><h2>Your Cart <small>({itemCount} {itemCount === 1 ? 'item' : 'items'})</small></h2></div><div className="cart-header-actions">{itemCount > 0 && <button className="clear-button" onClick={clearCart}><Trash2 size={15} /> Clear All</button>}<button className="icon-button close-cart" aria-label="Close cart" onClick={() => setCartOpen(false)}><X size={19} /></button></div></div>
         <div className="cart-content">
           <div className="cart-scroll">
-          {cartEntries.length ? <div className="cart-items">{cartEntries.map((dish) => <article className="cart-item" key={dish.id}><img src={photo(dish.image, 180)} alt="" /><div className="cart-item-main"><div className="cart-item-title"><div><h3>{dish.name}</h3><strong>{money(dish.price)}</strong></div><button className="remove-item" aria-label={`Remove ${dish.name}`} onClick={() => setQuantity(dish.id, -cart[dish.id])}><Trash2 size={17} /></button></div><p>{dish.description}</p><div className="quantity-control cart-quantity"><button onClick={() => setQuantity(dish.id, -1)} aria-label={`Remove one ${dish.name}`}><Minus size={14} /></button><span>{cart[dish.id]}</span><button onClick={() => setQuantity(dish.id, 1)} aria-label={`Add one ${dish.name}`}><Plus size={14} /></button></div></div></article>)}</div> : <div className="cart-empty"><span><ShoppingCart size={26} /></span><h3>Your cart is waiting</h3><p>Add something delicious from the menu.</p></div>}
+          {cartEntries.length ? <div className="cart-items">{cartEntries.map((dish) => <article className="cart-item" key={dish.id}><img src={photo(dish.image, 180)} alt="" /><div className="cart-item-main"><div className="cart-item-title"><div><h3>{dish.name}</h3><strong>{money(cartPriceOverrides[dish.id]?.price ?? dish.price)}</strong></div><button className="remove-item" aria-label={`Remove ${dish.name}`} onClick={() => setQuantity(dish.id, -cart[dish.id])}><Trash2 size={17} /></button></div><p>{dish.description}</p>{cartPriceOverrides[dish.id]?.customization && <small className="cart-customization">{cartPriceOverrides[dish.id].customization.size} · {cartPriceOverrides[dish.id].customization.crust}{cartPriceOverrides[dish.id].customization.toppings?.length ? ` · ${cartPriceOverrides[dish.id].customization.toppings.join(', ')}` : ''} · {cartPriceOverrides[dish.id].customization.spice}</small>}<div className="quantity-control cart-quantity"><button onClick={() => setQuantity(dish.id, -1)} aria-label={`Remove one ${dish.name}`}><Minus size={14} /></button><span>{cart[dish.id]}</span><button onClick={() => setQuantity(dish.id, 1)} aria-label={`Add one ${dish.name}`}><Plus size={14} /></button></div></div></article>)}</div> : <div className="cart-empty"><span><ShoppingCart size={26} /></span><h3>Your cart is waiting</h3><p>Choose a pizza from our menu to get started.</p></div>}
 
           <label className="instructions-label" htmlFor="instructions"><span><Pencil size={15} /> Special Instructions <small>(Optional)</small></span><span className="char-count">{instructions.length}/200</span></label>
           <textarea id="instructions" maxLength={200} value={instructions} onChange={(event) => setInstructions(event.target.value)} placeholder="e.g. Less spicy, no onion, extra chutney..." />
@@ -951,7 +924,7 @@ function App() {
         </div>
       </aside>
       {cartOpen && <button className="cart-scrim" aria-label="Close cart overlay" onClick={() => setCartOpen(false)} />}
-      {selectedProduct && <Suspense fallback={null}><ProductDetailsModal key={selectedProduct.id} product={selectedProduct} quantityInCart={cart[selectedProduct.id] || 0} cartIconRef={cartIconRef} onAddToCart={addProductFromDetails} onClose={() => setSelectedProduct(null)} /></Suspense>}
+      {selectedProduct && <Suspense fallback={null}><ProductDetailsModal key={selectedProduct.id} product={liveDishes.find((dish) => dish.id === selectedProduct.id) || selectedProduct} quantityInCart={cart[selectedProduct.id] || 0} cartIconRef={cartIconRef} onAddToCart={addProductFromDetails} onClose={() => setSelectedProduct(null)} /></Suspense>}
       {selectedOrder && <div className="order-modal-backdrop" onClick={() => { if (!cancelConfirmOpen) setSelectedOrder(null) }}>
         <section className="order-modal" role="dialog" aria-modal="true" aria-labelledby="order-modal-title" onClick={(event) => event.stopPropagation()}>
           <button className="icon-button modal-close" onClick={() => { setSelectedOrder(null); setCancelConfirmOpen(false) }} aria-label="Close order details"><X size={19} /></button>
@@ -959,7 +932,7 @@ function App() {
           <h2 id="order-modal-title">Order #{selectedOrder.id}</h2>
           <StatusBadge status={selectedOrder.status} />
           <div className="modal-meta"><span>{selectedOrder.type}</span><span>{selectedOrder.place}</span><span>{selectedOrder.date} · {selectedOrder.time}</span></div>
-          <div className="modal-dishes">{selectedOrder.items.map((dishId, index) => { const dish = cartProducts.find((item) => item.id === dishId); return <div key={`${dishId}-${index}`}><img src={photo(dish.image, 100)} alt="" /><span>{dish.name}</span><strong>{money(dish.price)}</strong></div> })}</div>
+          <div className="modal-dishes">{selectedOrder.items.map((dishId, index) => { const dish = liveDishes.find((item) => item.id === dishId) || liveDishes[0]; return <div key={`${dishId}-${index}`}><img src={photo(dish?.image, 100)} alt="" /><span>{dish?.name || 'Pizza'}</span><strong>{money(cartPriceOverrides[dish?.id]?.price ?? dish?.price ?? 0)}</strong></div> })}</div>
           <div className="modal-total"><span>Order total</span><strong>{money(selectedOrder.amount)}</strong></div>
           {cancelSuccess && <p className="order-cancel-success" role="status"><CheckCircle2 size={17} />{cancelSuccess}</p>}
           {cancelError && !cancelConfirmOpen && <p className="order-cancel-error" role="alert">{cancelError}</p>}
@@ -988,5 +961,3 @@ function App() {
 }
 
 export default App
-
-

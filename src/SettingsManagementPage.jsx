@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Bell, Bike, Check, ChevronRight, Clock3, CreditCard, Database, Download, FileText, ImagePlus, LockKeyhole, Palette, Percent, RotateCcw, Settings2, ShieldCheck, Store, Trash2, Users, Utensils, X } from 'lucide-react'
 import './SettingsManagementPage.css'
+import { apiRequest } from './lib/api.js'
 
 const SETTINGS_KEY = 'tastybites-admin-settings'
 const resetKeys = ['tastybites-admin-orders', 'tastybites-admin-tables', 'tastybites-menu-products', 'tastybites-menu-categories', SETTINGS_KEY]
@@ -67,7 +68,9 @@ export default function SettingsManagementPage({ onAppearanceChange, onResetData
   const [staffName, setStaffName] = useState('')
   const [staffRole, setStaffRole] = useState('Staff')
   const [pendingLogo, setPendingLogo] = useState('')
+  const [backendReady, setBackendReady] = useState(false)
   useEffect(() => { onAppearanceChange?.(settings.appearance) }, [settings.appearance, onAppearanceChange])
+  useEffect(() => { let active = true; apiRequest('/admin/settings').then(({ settings: saved }) => { if (active) { if (saved) setSettings((current) => ({ ...current, ...saved, general: { ...current.general, ...saved.general }, restaurant: { ...current.restaurant, ...saved.restaurant }, menu: { ...current.menu, ...saved.menu }, tax: { ...current.tax, ...saved.tax }, operations: { ...current.operations, ...saved.operations }, payments: { ...current.payments, ...saved.payments }, notifications: { ...current.notifications, ...saved.notifications }, staff: { ...current.staff, ...saved.staff }, appearance: { ...current.appearance, ...saved.appearance }, hours: Array.isArray(saved.hours) && saved.hours.length === 7 ? saved.hours : current.hours })); setBackendReady(true) } }).catch(() => {}); return () => { active = false } }, [])
   const flash = (message) => { setToast(message); window.clearTimeout(flash.timer); flash.timer = window.setTimeout(() => setToast(''), 2600) }
   const update = (group, key, value) => setSettings((current) => {
     const next = { ...current, [group]: { ...current[group], [key]: value } }
@@ -79,9 +82,9 @@ export default function SettingsManagementPage({ onAppearanceChange, onResetData
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(next)) } catch { flash('Could not save settings.') }
     return next
   })
-  const save = (event) => {
+  const save = async (event) => {
     event?.preventDefault?.()
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); flash('Settings saved successfully') }
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); if (backendReady) await apiRequest('/admin/settings', { method: 'PUT', body: JSON.stringify(settings) }); flash(backendReady ? 'Settings saved to the database' : 'Saved in this browser; database is offline') }
     catch { flash('Could not save settings. The logo may be too large.') }
   }
   const handleLogo = (event) => {
@@ -102,8 +105,9 @@ export default function SettingsManagementPage({ onAppearanceChange, onResetData
   }
   const removeStaff = (index) => update('staff', 'members', settings.staff.members.filter((_, i) => i !== index))
   const exportAction = (kind) => { exportRows(kind); flash(`${{ orders: 'Orders', customers: 'Customers', menu: 'Menu', reports: 'Reports' }[kind]} export downloaded`) }
-  const resetAll = () => {
-    if (!window.confirm('Reset all Tasty Bites admin data? This clears saved orders, tables, menu edits, and settings from this browser.')) return
+  const resetAll = async () => {
+    if (!window.confirm('Reset all Tasty Bites data? This clears database orders and admin edits, then restores the starter pizza menu and tables.')) return
+    try { await apiRequest('/admin/reset', { method: 'POST' }) } catch (error) { flash(`Database reset failed: ${error.message}`); return }
     resetKeys.forEach((key) => localStorage.removeItem(key))
     Object.keys(localStorage).filter((key) => key.startsWith('tastybites-reviews-')).forEach((key) => localStorage.removeItem(key))
     flash('Saved admin data was reset')

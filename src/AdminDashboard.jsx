@@ -3,6 +3,7 @@ import gsap from 'gsap'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ArrowDownWideNarrow, Bell, BellRing, Bike, CalendarDays, Check, CheckCircle2, ChefHat, ChevronDown, Clock3, CreditCard, Eye, Grid2X2, LayoutDashboard, ListFilter, LogOut, MapPin, Menu, Package, PackageCheck, Phone, Plus, Printer, QrCode, RefreshCw, Search, Settings, ShoppingBag, Sofa, Sparkles, Store, Table2, TrendingUp, Truck, Users, Utensils, Volume2, X, Navigation, LocateFixed, UserRound, ClipboardCheck } from 'lucide-react'
 import './AdminDashboard.css'
+import { apiRequest } from './lib/api.js'
 import './AdminClay.css'
 import MenuManagementPage from './MenuManagementPage'
 import CategoriesManagementPage from './CategoriesManagementPage'
@@ -14,38 +15,18 @@ import ReportsAnalyticsPage from './ReportsAnalyticsPage'
 import SettingsManagementPage from './SettingsManagementPage'
 
 const nav = [['Dashboard', LayoutDashboard], ['Live Orders', ShoppingBag], ['Menu Management', Utensils], ['Categories', Grid2X2], ['Table Management', Table2], ['Customers', Users], ['Delivery Management', Truck], ['Payments', CreditCard], ['Reports & Analytics', TrendingUp], ['Settings', Settings]]
-const initialOrders = [
-  { id: '#1001', age: '2 mins ago', place: 'Table 03', type: 'Dine-in', items: '2 × Burger, 1 × Cold Coffee', price: 350, status: 'New', image: 'photo-1568901346375-23c9450c58cd' },
-  { id: '#1000', age: '5 mins ago', place: 'Rahul Kumar', customer: 'Rahul Kumar', phone: '+91 98765 43210', address: 'Kankarbagh, Patna, Bihar', lat: 25.5948, lng: 85.1376, type: 'Delivery', items: '1 × Pizza, 1 × Garlic Bread', price: 580, status: 'Preparing', image: 'photo-1579751626657-72bc17010498' },
-  { id: '#0999', age: '12 mins ago', place: 'Table 07', type: 'Dine-in', items: '1 × Biryani, 2 × Coke', price: 420, status: 'Accepted', image: 'photo-1589302168068-964664d93dc0' },
-  { id: '#0998', age: '18 mins ago', place: 'Priya Singh', customer: 'Priya Singh', phone: '+91 91234 56789', address: 'Boring Road, Patna, Bihar', lat: 25.6104, lng: 85.1052, type: 'Delivery', items: '2 × Pasta, 1 × Mojito', price: 650, status: 'Ready', image: 'photo-1645112411341-6c4fd023714a' },
-  { id: '#0997', age: '25 mins ago', place: 'Table 01', type: 'Dine-in', items: '1 × Pizza, 1 × Fries', price: 320, status: 'Served', image: 'photo-1579751626657-72bc17010498' },
-  { id: '#0996', age: '32 mins ago', place: 'Table 04', type: 'Dine-in', items: '1 × Chicken Tikka, 1 × Naan', price: 480, status: 'Completed', image: 'photo-1599487488170-d11ec9c172f0' },
-  { id: '#0995', age: '38 mins ago', place: 'Amit Verma', customer: 'Amit Verma', address: 'Rajendra Nagar, Patna, Bihar', lat: 25.6022, lng: 85.1578, type: 'Delivery', items: '1 × Biryani, 1 × Lassi', price: 390, status: 'Out for Delivery', rider: 'Ravi Kumar', image: 'photo-1589302168068-964664d93dc0' },
-  { id: '#0994', age: '44 mins ago', place: 'Neha Patel', customer: 'Neha Patel', address: 'Gandhi Maidan, Patna, Bihar', lat: 25.6208, lng: 85.1422, type: 'Delivery', items: '1 × Paneer Tikka, 2 × Dosa', price: 560, status: 'Packed', image: 'photo-1567188040759-fb8a883dc6d8' },
-  { id: '#0993', age: '51 mins ago', place: 'Table 02', type: 'Dine-in', items: '2 × Masala Dosa, 1 × Coffee', price: 450, status: 'New', image: 'photo-1668236543090-82eba5ee5976' },
-  { id: '#0992', age: '58 mins ago', place: 'Table 06', type: 'Dine-in', items: '1 × Pasta Alfredo, 1 × Fries', price: 390, status: 'Preparing', image: 'photo-1645112411341-6c4fd023714a' },
-  { id: '#0991', age: '1 hr ago', place: 'Table 08', type: 'Dine-in', items: '1 × Farmhouse Pizza', price: 320, status: 'Ready', image: 'photo-1579751626657-72bc17010498' },
-  { id: '#0990', age: '1 hr ago', place: 'Kiran Das', type: 'Delivery', items: '1 × Burger, 1 × Fries', price: 300, status: 'Cancelled', image: 'photo-1568901346375-23c9450c58cd' },
-]
-const img = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=120&q=80`
-const kotItemImage = (name, fallback) => {
-  const item = name.toLowerCase()
-  const known = [
-    [/burger/, 'photo-1568901346375-23c9450c58cd'],
-    [/coffee|cappuccino|mocha/, 'photo-1461023058943-07fcbe16d735'],
-    [/pizza/, 'photo-1579751626657-72bc17010498'],
-    [/biryani/, 'photo-1589302168068-964664d93dc0'],
-    [/pasta/, 'photo-1645112411341-6c4fd023714a'],
-    [/fries|potato/, 'photo-1573080496219-bb080dd4f877'],
-    [/tikka|paneer/, 'photo-1567188040759-fb8a883dc6d8'],
-    [/dosa/, 'photo-1668236543090-82eba5ee5976'],
-    [/chicken/, 'photo-1599487488170-d11ec9c172f0'],
-  ].find(([pattern]) => pattern.test(item))
-  return img(known?.[1] || fallback)
+const img = (id) => String(id || '').startsWith('http') ? id : `https://images.unsplash.com/${id}?auto=format&fit=crop&w=120&q=80`
+const formatApiOrder = (order) => {
+  const status = ({ placed: 'New', pending_payment: 'New', accepted: 'Accepted', preparing: 'Preparing', ready_to_serve: 'Ready', out_for_delivery: 'Out for Delivery', delivered: 'Delivered', completed: 'Completed', cancelled: 'Cancelled' })[order.orderStatus] || 'New'
+  const type = order.orderType === 'dine_in' ? 'Dine-in' : 'Delivery'
+  const address = order.deliveryAddress || {}
+  const place = type === 'Dine-in' ? `Table ${order.tableNumber || '—'}` : [address.house, address.street, address.city, address.pincode].filter(Boolean).join(', ')
+  const ageSeconds = Math.max(0, Math.floor((Date.now() - new Date(order.createdAt).getTime()) / 1000))
+  const age = ageSeconds < 60 ? `${ageSeconds} sec ago` : ageSeconds < 3600 ? `${Math.floor(ageSeconds / 60)} mins ago` : `${Math.floor(ageSeconds / 3600)} hrs ago`
+  return { ...order, id: order.orderId, type, place, customerName: address.fullName || '', phone: address.phone || '', address: place, age, lineItems: order.items || [], items: order.adminDisplayItems || order.items.map((item) => `${item.quantity} × ${item.name}`).join(', '), price: order.total, image: order.items[0]?.image || 'photo-1579751626657-72bc17010498', status }
 }
+const kotItemImage = (_name, fallback) => img(fallback || 'photo-1579751626657-72bc17010498')
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
-const chartData = [{ t: '8 AM', o: 4, d: 1, v: 0 }, { t: '10 AM', o: 7, d: 2, v: 1 }, { t: '12 PM', o: 8, d: 2, v: 2 }, { t: '2 PM', o: 14, d: 5, v: 2 }, { t: '4 PM', o: 8, d: 3, v: 1 }, { t: '6 PM', o: 7, d: 3, v: 1 }, { t: '8 PM', o: 16, d: 7, v: 2 }, { t: '10 PM', o: 10, d: 4, v: 1 }, { t: '11 PM', o: 12, d: 5, v: 1 }]
 
 const deliveryRiders = ['Ravi Kumar', 'Amit Singh', 'Suresh Das']
 const deliverySteps = ['Preparing', 'Ready', 'Out for Delivery', 'Delivered']
@@ -292,10 +273,19 @@ function LiveOrdersPage({ orders, onAdvance, onRefresh, onEditItems }) {
 export default function AdminDashboard({ onLogout }) {
   const [section, setSection] = useState('Dashboard')
   const [filter, setFilter] = useState('All Orders')
-  const [orders, setOrders] = useState(() => {
-    try { return JSON.parse(window.localStorage.getItem('tastybites-admin-orders') || 'null') || initialOrders } catch { return initialOrders }
-  })
-  useEffect(() => { window.localStorage.setItem('tastybites-admin-orders', JSON.stringify(orders)) }, [orders])
+  const [databaseReady, setDatabaseReady] = useState(false)
+  const [orders, setOrders] = useState([])
+  const [tables, setTables] = useState([])
+  useEffect(() => {
+    let active = true
+    apiRequest('/admin/orders?limit=250').then(({ orders: rows }) => {
+      if (!active) return
+      setOrders(rows.map(formatApiOrder))
+      setDatabaseReady(true)
+    }).catch((error) => { if (active && error.message.includes('Admin session')) onLogout() })
+    apiRequest('/admin/tables').then(({ tables: rows }) => { if (active) setTables(rows) }).catch(() => {})
+    return () => { active = false }
+  }, [onLogout])
   const [mobileOpen, setMobileOpen] = useState(false)
   const [range, setRange] = useState('Today')
   const [appearance, setAppearance] = useState(() => {
@@ -303,8 +293,43 @@ export default function AdminDashboard({ onLogout }) {
   })
   const updateAppearance = useCallback((next) => setAppearance((current) => ({ ...current, ...next })), [])
   const shown = useMemo(() => orders.filter(o => filter === 'All Orders' || o.type === filter), [orders, filter])
+  const todayOrders = useMemo(() => orders.filter((order) => order.createdAt && new Date(order.createdAt).toDateString() === new Date().toDateString()), [orders])
+  const summaryOrders = databaseReady ? todayOrders : []
+  const totalRevenue = summaryOrders.filter((order) => order.orderStatus !== 'cancelled').reduce((sum, order) => sum + Number(order.total || order.price || 0), 0)
+  const dineInCount = summaryOrders.filter((order) => order.orderType === 'dine_in').length
+  const deliveryCount = summaryOrders.filter((order) => order.orderType === 'delivery').length
+  const chartData = useMemo(() => Array.from({ length: 9 }, (_, index) => {
+    const hour = index * 3 + 7
+    const group = summaryOrders.filter((order) => new Date(order.createdAt).getHours() >= hour && new Date(order.createdAt).getHours() < hour + 3)
+    return { t: `${String(hour).padStart(2, '0')}:00`, o: group.length, d: group.filter((order) => order.orderType === 'dine_in').length, v: group.filter((order) => order.orderType === 'delivery').length }
+  }), [summaryOrders])
+  const topItems = useMemo(() => {
+    const totals = new Map()
+    for (const order of orders) for (const item of order.lineItems || []) { const current = totals.get(item.name) || { count: 0, total: 0, image: item.image }; current.count += Number(item.quantity || 0); current.total += Number(item.quantity || 0) * Number(item.price || 0); totals.set(item.name, current) }
+    return [...totals.entries()].map(([name, value]) => ({ name, ...value })).sort((a, b) => b.count - a.count).slice(0, 4)
+  }, [orders])
+  const recentCustomers = useMemo(() => {
+    const seen = new Map()
+    for (const order of orders.filter((item) => item.type === 'Delivery')) { const name = order.customerName || order.phone || 'Delivery customer'; const key = String(order.phone || name).toLowerCase(); const customer = seen.get(key) || { name, count: 0, total: 0 }; customer.count += 1; customer.total += Number(order.price || 0); seen.set(key, customer) }
+    return [...seen.values()].sort((a, b) => b.count - a.count).slice(0, 4)
+  }, [orders])
   const progress = (order) => ({ New: ['Accept', 'Preparing'], Accepted: ['Mark Ready', 'Ready'], Preparing: ['Mark Ready', 'Ready'], Ready: [order.type === 'Delivery' ? 'Out for Delivery' : 'Serve', order.type === 'Delivery' ? 'Out for Delivery' : 'Served'], Served: ['Complete', 'Completed'], 'Out for Delivery': ['Delivered', 'Delivered'] })[order.status]
-  const advance = (id, status, reason) => setOrders(current => current.map(o => o.id === id ? { ...o, status, cancelReason: reason || o.cancelReason, updatedAt: new Date().toISOString(), events: [...(o.events || []), { status, at: new Date().toISOString(), reason }] } : o))
+  const advance = async (id, status, reason) => {
+    const orderStatus = ({ New: 'placed', Accepted: 'accepted', Preparing: 'preparing', Ready: 'ready_to_serve', Packed: 'ready_to_serve', Served: 'completed', Completed: 'completed', 'Out for Delivery': 'out_for_delivery', Delivered: 'delivered', Cancelled: 'cancelled' })[status]
+    try {
+      if (databaseReady && orderStatus) await apiRequest(`/admin/orders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ orderStatus, ...(reason ? { cancelReason: reason } : {}) }) })
+      setOrders(current => current.map(o => o.id === id ? { ...o, status, cancelReason: reason || o.cancelReason, updatedAt: new Date().toISOString(), events: [...(o.events || []), { status, at: new Date().toISOString(), reason }] } : o))
+    } catch { setSection('Live Orders') }
+  }
+  const refreshOrders = async () => { try { const { orders: rows } = await apiRequest('/admin/orders?limit=250'); setOrders(rows.map(formatApiOrder)); setDatabaseReady(true) } catch (error) { if (error.message.includes('Admin session')) onLogout() } }
+  const editOrderItems = async (id, items, price) => {
+    try { const order = orders.find((item) => item.id === id); const total = Number(price); if (databaseReady) await apiRequest(`/admin/orders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ adminDisplayItems: items, total, subtotal: Math.max(0, total - Number(order?.deliveryFee || 0) - Number(order?.tax || 0)) }) }); setOrders((current) => current.map((order) => order.id === id ? { ...order, items, price } : order)) }
+    catch (error) { window.alert(`Could not update order: ${error.message}`) }
+  }
+  const assignRider = async (id, rider) => {
+    try { if (databaseReady) await apiRequest(`/admin/orders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ rider: rider || '' }) }); setOrders((current) => current.map((order) => order.id === id ? { ...order, rider: rider || '' } : order)) }
+    catch (error) { window.alert(`Could not assign rider: ${error.message}`) }
+  }
   const title = section === 'Dashboard' ? 'Dashboard' : section
   return <div className="admin-dashboard" data-theme={appearance.theme} style={{ '--admin-accent': appearance.primaryColor }}>
     <aside className={`admin-sidebar ${mobileOpen ? 'open' : ''}`}>
@@ -315,16 +340,16 @@ export default function AdminDashboard({ onLogout }) {
     {mobileOpen && <button className="admin-scrim" onClick={() => setMobileOpen(false)} aria-label="Close navigation" />}
     <main className="admin-main">
       <header className="admin-topbar"><button className="admin-menu-toggle" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu /></button><label className="admin-search"><Search size={19} /><input placeholder="Search orders, menu, customers..." /></label><div className="admin-profile"><button className="notification" aria-label="Notifications"><Bell size={21} /><b>3</b></button><div className="avatar admin-avatar">RV</div><span><strong>Raj Vardhan</strong><small>Admin</small></span><button className="profile-chevron" aria-label="Profile menu"><ChevronDown size={17} /></button><button className="logout-button" onClick={onLogout} title="Logout"><LogOut size={18} /></button></div></header>
-      <div className={`admin-content ${['Live Orders', 'Delivery Management', 'Settings'].includes(section) ? 'live-orders-content' : ''}`}>{section === 'Live Orders' ? <LiveOrdersPage orders={orders} onAdvance={advance} onEditItems={(id, items, price) => setOrders(current => current.map(order => order.id === id ? { ...order, items, price } : order))} onRefresh={() => { try { const synced = JSON.parse(window.localStorage.getItem('tastybites-admin-orders') || 'null'); if (synced) setOrders(current => JSON.stringify(current) === JSON.stringify(synced) ? current : synced) } catch { /* keep the current local demo state */ } }}/> : section === 'Delivery Management' ? <DeliveryManagementPage orders={orders} onAdvance={advance} onAssign={(id, rider) => setOrders(current => current.map(order => order.id === id ? { ...order, rider: rider || '' } : order))} onCreate={(order) => setOrders(current => [order, ...current])}/> : section === 'Menu Management' ? <MenuManagementPage/> : section === 'Categories' ? <CategoriesManagementPage/> : section === 'Table Management' ? <TableManagementPage/> : section === 'Customers' ? <CustomersManagementPage orders={orders}/> : section === 'Payments' ? <PaymentManagementPage/> : section === 'Reports & Analytics' ? <ReportsAnalyticsPage/> : section === 'Settings' ? <SettingsManagementPage onAppearanceChange={updateAppearance} onResetData={() => { setOrders(initialOrders); setAppearance({ primaryColor: '#ff6900', theme: 'light' }); setSection('Dashboard') }}/> : <><div className="admin-page-heading"><div><p>Saturday, October 31, 2026</p><h1>{title}</h1></div>{section !== 'Dashboard' && <span className="mock-notice">Demo workspace · sample data</span>}</div>
+      <div className={`admin-content ${['Live Orders', 'Delivery Management', 'Settings'].includes(section) ? 'live-orders-content' : ''}`}>{section === 'Live Orders' ? <LiveOrdersPage orders={orders} onAdvance={advance} onEditItems={editOrderItems} onRefresh={refreshOrders}/> : section === 'Delivery Management' ? <DeliveryManagementPage orders={orders} onAdvance={advance} onAssign={assignRider} onCreate={(order) => setOrders(current => [order, ...current])}/> : section === 'Menu Management' ? <MenuManagementPage/> : section === 'Categories' ? <CategoriesManagementPage/> : section === 'Table Management' ? <TableManagementPage/> : section === 'Customers' ? <CustomersManagementPage orders={orders}/> : section === 'Payments' ? <PaymentManagementPage/> : section === 'Reports & Analytics' ? <ReportsAnalyticsPage orders={orders}/> : section === 'Settings' ? <SettingsManagementPage onAppearanceChange={updateAppearance} onResetData={() => { setOrders([]); setTables([]); setAppearance({ primaryColor: '#ff6900', theme: 'light' }); setSection('Dashboard') }}/> : <><div className="admin-page-heading"><div><p>{new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p><h1>{title}</h1></div></div>
         <section className="stat-grid">
-          {[[ShoppingBag, 18, 'Total Orders', '12%', 'orange'], [Sofa, 10, 'Dine-in Orders', '8%', 'green'], [Bike, 8, 'Delivery Orders', '33%', 'blue'], [CreditCard, 12450, 'Total Revenue', '18%', 'pink']].map(([Icon, value, label, growth, tone]) => <article className="stat-card glass" key={label}><span className={`stat-icon ${tone}`}><Icon size={28} /></span><div className="stat-copy"><strong><AnimatedCounter value={value} prefix={label === 'Total Revenue' ? '₹' : ''} minWidthCh={label === 'Total Revenue' ? 8 : 3}/></strong><span>{label}</span></div><div className="stat-growth"><b>↗ {growth}</b><small>Today</small></div></article>)}
+          {[[ShoppingBag, summaryOrders.length, 'Total Orders', 'orange'], [Sofa, dineInCount, 'Dine-in Orders', 'green'], [Bike, deliveryCount, 'Delivery Orders', 'blue'], [CreditCard, totalRevenue, 'Revenue Today', 'pink']].map(([Icon, value, label, tone]) => <article className="stat-card glass" key={label}><span className={`stat-icon ${tone}`}><Icon size={28} /></span><div className="stat-copy"><strong><AnimatedCounter value={value} prefix={label === 'Revenue Today' ? '₹' : ''} minWidthCh={label === 'Revenue Today' ? 8 : 3}/></strong><span>{label}</span></div><div className="stat-growth"><small>{databaseReady ? 'From database' : 'Connecting…'}</small></div></article>)}
         </section>
-        <div className="admin-columns"><section className="orders-panel glass"><div className="panel-heading"><div><h2>Live Orders <i className="live-dot"/> <small>Real-time demo</small></h2></div><button className="text-link" onClick={() => setSection('Live Orders')}>View All <span>→</span></button></div><div className="order-tabs">{[['All Orders', '18'], ['Dine-in', '10'], ['Delivery', '8']].map(([name, count]) => <button key={name} className={filter === name ? 'active' : ''} onClick={() => setFilter(name)}>{name}<b>{count}</b></button>)}</div><div className="order-list">{shown.map(order => { const action = progress(order); return <article className="order-row" key={order.id}><img src={img(order.image)} alt=""/><div className="order-description"><div className="order-meta"><strong>{order.id}</strong><span>{order.age}</span></div><b>{order.place} <i>·</i> {order.type}</b><small>{order.items}</small></div><div className="order-controls"><span className={`order-status status-${order.status.toLowerCase().replaceAll(' ', '-')}`}>{order.status}</span><strong>₹{order.price}</strong>{action ? <button onClick={() => advance(order.id, action[1])}>{action[0]}</button> : <button className="done-button" disabled>Completed</button>}</div></article> })}</div></section>
+        <div className="admin-columns"><section className="orders-panel glass"><div className="panel-heading"><div><h2>Live Orders <i className="live-dot"/> <small>{databaseReady ? `${orders.length} from database` : 'Connecting to database'}</small></h2></div><button className="text-link" onClick={() => setSection('Live Orders')}>View All <span>→</span></button></div><div className="order-tabs">{[['All Orders', orders.length], ['Dine-in', orders.filter((order) => order.type === 'Dine-in').length], ['Delivery', orders.filter((order) => order.type === 'Delivery').length]].map(([name, count]) => <button key={name} className={filter === name ? 'active' : ''} onClick={() => setFilter(name)}>{name}<b>{count}</b></button>)}</div><div className="order-list">{shown.map(order => { const action = progress(order); return <article className="order-row" key={order.id}><img src={img(order.image)} alt=""/><div className="order-description"><div className="order-meta"><strong>{order.id}</strong><span>{order.age}</span></div><b>{order.place} <i>·</i> {order.type}</b><small>{order.items}</small></div><div className="order-controls"><span className={`order-status status-${order.status.toLowerCase().replaceAll(' ', '-')}`}>{order.status}</span><strong>₹{order.price}</strong>{action ? <button onClick={() => advance(order.id, action[1])}>{action[0]}</button> : <button className="done-button" disabled>Completed</button>}</div></article> })}{!shown.length && <p className="dashboard-empty">No orders have been saved to MongoDB yet.</p>}</div></section>
           <div className="right-stack"><section className="chart-panel glass"><div className="panel-heading"><h2>Today's Overview</h2><select value={range} onChange={e => setRange(e.target.value)} aria-label="Chart date range"><option>Today</option><option>This Week</option><option>This Month</option></select></div><div className="chart-legend"><span><i className="legend-orange"/>Total Orders</span><span><i className="legend-green"/>Dine-in</span><span><i className="legend-blue"/>Delivery</span></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData} margin={{ top: 12, right: 8, left: -20, bottom: 0 }}><defs><linearGradient id="ordersFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ff6900" stopOpacity={0.2}/><stop offset="100%" stopColor="#ff6900" stopOpacity={0}/></linearGradient></defs><CartesianGrid stroke="#edf0f4" vertical/><XAxis dataKey="t" tick={{ fontSize: 10, fill: '#687386' }} axisLine={false} tickLine={false}/><YAxis tick={{ fontSize: 10, fill: '#687386' }} axisLine={false} tickLine={false}/><Tooltip contentStyle={{ borderRadius: 12, border: '1px solid #e8edf3', boxShadow: '0 8px 24px #17203318' }}/><Area type="monotone" dataKey="o" name="Orders" stroke="#ff6900" strokeWidth={2.5} fill="url(#ordersFill)"/><Area type="monotone" dataKey="d" name="Dine-in" stroke="#12a65a" strokeWidth={2} fill="transparent"/><Area type="monotone" dataKey="v" name="Delivery" stroke="#2783f5" strokeWidth={2} fill="transparent"/></AreaChart></ResponsiveContainer></div></section>
             <section className="quick-panel glass"><h2>Quick Actions</h2><div className="quick-grid">{[[Plus, 'Add Food Item', 'orange'], [Grid2X2, 'Manage Categories', 'green'], [QrCode, 'Generate QR Code', 'blue'], [Store, 'Add New Table', 'purple']].map(([Icon, label, tone]) => <button key={label} onClick={() => setSection(({ 'Add Food Item': 'Menu Management', 'Manage Categories': 'Categories', 'Generate QR Code': 'QR Codes', 'Add New Table': 'Table Management' })[label])}><span className={tone}><Icon size={22}/></span>{label}</button>)}</div></section>
-            <section className="tables-panel glass"><div className="panel-heading"><h2>Table Status</h2><button className="text-link" onClick={() => setSection('Table Management')}>View All →</button></div><div className="table-grid">{[['T1','Available'],['T2','Occupied'],['T3','Occupied'],['T4','Available'],['T5','Occupied'],['T6','Cleaning']].map(([table, status]) => <button key={table} className={`table-tile ${status.toLowerCase()}`} onClick={() => setSection('Table Management')}><strong>{table}</strong><small>{status}</small></button>)}</div></section></div></div>
-        <div className="bottom-grid"><section className="bottom-panel glass"><div className="panel-heading"><h2>Top Selling Items</h2><button onClick={() => setSection('Menu Management')}>View All →</button></div>{[['photo-1589302168068-964664d93dc0','Chicken Biryani','45 orders','₹180'],['photo-1579751626657-72bc17010498','Margherita Pizza','38 orders','₹220'],['photo-1568901346375-23c9450c58cd','Chicken Burger','32 orders','₹150'],['photo-1645112411341-6c4fd023714a','Pasta Alfredo','28 orders','₹200']].map(([image,name,count,price],i)=><div className="compact-row" key={name}><b className={`rank rank-${i+1}`}>{i+1}</b><img src={img(image)} alt=""/><strong>{name}<small>{count}</small></strong><b>{price}</b></div>)}</section><section className="bottom-panel glass"><div className="panel-heading"><h2>Recent Customers</h2><button onClick={() => setSection('Customers')}>View All →</button></div>{[['Rahul Kumar','5 orders','₹1,250'],['Priya Singh','3 orders','₹880'],['Amit Verma','2 orders','₹640'],['Neha Patel','4 orders','₹1,120']].map(([name,count,spend],i)=><div className="customer-row" key={name}><div className={`avatar customer-avatar c${i}`}>{name.split(' ').map(n=>n[0]).join('')}</div><strong>{name}<small>{count}</small></strong><b>{spend}</b></div>)}</section><section className="bottom-panel glass"><div className="panel-heading"><h2>Delivery Management</h2><button onClick={() => setSection('Delivery Management')}>View All →</button></div>{[['Suresh Kumar','2 active deliveries','On Delivery'],['Ravi Singh','1 active delivery','On Delivery'],['Imran Khan','Available','Available'],['Deepak Yadav','Offline','Offline']].map(([name,detail,status],i)=><div className="delivery-row" key={name}><div className={`avatar customer-avatar c${i}`}>{name.split(' ').map(n=>n[0]).join('')}</div><strong>{name}<small>{detail}</small></strong><span className={`staff-status ${status.toLowerCase().replaceAll(' ','-')}`}>{status}</span></div>)}</section></div>
-        <p className="dashboard-footnote"><Clock3 size={13}/> Sample dashboard data · orders and metrics are not connected to a live backend.</p>
+            <section className="tables-panel glass"><div className="panel-heading"><h2>Table Status</h2><button className="text-link" onClick={() => setSection('Table Management')}>View All →</button></div><div className="table-grid">{tables.slice(0, 6).map((table) => <button key={table.id || table.number} className={`table-tile ${String(table.status).toLowerCase()}`} onClick={() => setSection('Table Management')}><strong>{table.number}</strong><small>{table.status}</small></button>)}{!tables.length && <p className="dashboard-empty">No tables found.</p>}</div></section></div></div>
+        <div className="bottom-grid"><section className="bottom-panel glass"><div className="panel-heading"><h2>Top Selling Items</h2><button onClick={() => setSection('Menu Management')}>View All →</button></div>{topItems.map((item, i) => <div className="compact-row" key={item.name}><b className={`rank rank-${i+1}`}>{i+1}</b><img src={img(item.image)} alt=""/><strong>{item.name}<small>{item.count} sold</small></strong><b>₹{item.total.toLocaleString('en-IN')}</b></div>)}{!topItems.length && <p className="dashboard-empty">Item sales appear after orders are placed.</p>}</section><section className="bottom-panel glass"><div className="panel-heading"><h2>Delivery Customers</h2><button onClick={() => setSection('Customers')}>View All →</button></div>{recentCustomers.map((customer, i) => <div className="customer-row" key={customer.name}><div className={`avatar customer-avatar c${i}`}>{customer.name.split(' ').map(n=>n[0]).join('').slice(0,2)}</div><strong>{customer.name}<small>{customer.count} orders</small></strong><b>₹{customer.total.toLocaleString('en-IN')}</b></div>)}{!recentCustomers.length && <p className="dashboard-empty">No delivery customer orders yet.</p>}</section><section className="bottom-panel glass"><div className="panel-heading"><h2>Active Deliveries</h2><button onClick={() => setSection('Delivery Management')}>View All →</button></div>{orders.filter((order) => order.type === 'Delivery' && ['New', 'Accepted', 'Preparing', 'Ready', 'Out for Delivery'].includes(order.status)).slice(0, 4).map((order) => <div className="delivery-row" key={order.id}><div className="avatar customer-avatar">{(order.customerName || 'D').split(' ').map(n=>n[0]).join('').slice(0,2)}</div><strong>{order.place}<small>{order.id}</small></strong><span className={`staff-status ${order.status.toLowerCase().replaceAll(' ','-')}`}>{order.status}</span></div>)}{!orders.some((order) => order.type === 'Delivery' && ['New', 'Accepted', 'Preparing', 'Ready', 'Out for Delivery'].includes(order.status)) && <p className="dashboard-empty">No active deliveries.</p>}</section></div>
+        <p className="dashboard-footnote"><Clock3 size={13}/> Dashboard values are loaded from MongoDB.</p>
       </>}
       </div>
     </main>

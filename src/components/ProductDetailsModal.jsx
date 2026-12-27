@@ -4,6 +4,7 @@ import { gsap } from 'gsap'
 import { motion } from 'motion/react'
 import { AlertCircle, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Flame, ImagePlus, Leaf, Maximize2, Minus, Plus, RotateCcw, ShoppingCart, Star, X, ZoomIn, ZoomOut } from 'lucide-react'
 import './ProductDetailsModal.css'
+import { pizzaProducts } from '../menuData.js'
 
 const PAGE_SIZE = 2
 const productImageUrl = (source, width = 1200) => source?.startsWith('http')
@@ -46,7 +47,11 @@ const distributionFor = (reviews = [], summary = {}) => {
 }
 
 function ProductImageGallery({ product, reduceMotion }) {
-  const images = useMemo(() => (product.gallery?.length ? product.gallery : [product.image]).filter(Boolean), [product.gallery, product.image])
+  const images = useMemo(() => {
+    const candidates = product.gallery?.length ? product.gallery : pizzaProducts.map((item) => item.image)
+    const primary = product.image || candidates[0]
+    return [primary, ...candidates.filter((image) => image && image !== primary)].filter(Boolean).slice(0, 4)
+  }, [product.gallery, product.image])
   const [activeIndex, setActiveIndex] = useState(0)
   const [imageFailed, setImageFailed] = useState(false)
   const [zoomOpen, setZoomOpen] = useState(false)
@@ -484,6 +489,10 @@ function CustomerReviews({ productId, reduceMotion, onStatsChange, demoStats }) 
 export default function ProductDetailsModal({ product, quantityInCart, onAddToCart, cartIconRef, onClose }) {
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   const [quantity, setQuantity] = useState(1)
+  const [size, setSize] = useState('Regular')
+  const [crust, setCrust] = useState('Classic Hand Tossed')
+  const [toppings, setToppings] = useState([])
+  const [spice, setSpice] = useState('Medium')
   const [added, setAdded] = useState(false)
   const [reviewStats, setReviewStats] = useState({ average: Number(product.rating) || 0, count: Number(product.reviewCount) || 0 })
   const overlayRef = useRef(null)
@@ -549,10 +558,14 @@ export default function ProductDetailsModal({ product, quantityInCart, onAddToCa
     if (delta > 0 && plusRef.current && !reduceMotion) gsap.fromTo(plusRef.current, { scale: .9 }, { scale: 1, duration: .24, ease: 'back.out(3)' })
   }
 
+  const sizePrices = product.sizes || { Regular: 0, Medium: 100, Large: 200 }
+  const crustPrices = product.crusts || { 'Thin Crust': 0, 'Classic Hand Tossed': 0, 'Pan Pizza': 30, 'Cheese Burst': 80, 'Wheat Crust': 40 }
+  const toppingPrices = product.extraToppings || { 'Extra Cheese': 45, Jalapeños: 35, Olives: 35, Capsicum: 25, Onion: 20, Corn: 25, Mushroom: 35, Paneer: 50, Chicken: 60 }
+  const customizedPrice = Number(product.price) + Number(sizePrices[size] || 0) + Number(crustPrices[crust] || 0) + toppings.reduce((total, name) => total + Number(toppingPrices[name] || 0), 0)
   const addProduct = () => {
     if (added) return
     setAdded(true)
-    onAddToCart(product, quantity)
+    onAddToCart(product, quantity, { size, crust, toppings, spice, price: customizedPrice })
     if (cartIconRef?.current && !reduceMotion) gsap.fromTo(cartIconRef.current, { scale: 1, rotate: 0 }, { scale: 1.2, rotate: -6, duration: .14, yoyo: true, repeat: 1, ease: 'power2.out' })
     if (addButtonRef.current && !reduceMotion) gsap.fromTo(addButtonRef.current, { scale: .975 }, { scale: 1, duration: .25, ease: 'back.out(2)' })
     closeTimer.current = window.setTimeout(beginClose, reduceMotion ? 350 : 650)
@@ -568,9 +581,15 @@ export default function ProductDetailsModal({ product, quantityInCart, onAddToCa
           <h2 className="product-modal-animate product-modal-title" id="product-modal-title">{product.name}<span className={`product-modal-title-diet ${product.veg ? 'veg' : 'nonveg'}`} aria-label={product.veg ? 'Vegetarian' : 'Non-vegetarian'}>{product.veg ? <i /> : <b />}</span></h2>
           <div className="product-modal-meta product-modal-animate"><button type="button" className="product-modal-review" onClick={() => document.getElementById('product-reviews-title')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })}><Star size={17} fill={(reviewStats.average || product.rating) ? 'currentColor' : 'none'} /> {(reviewStats.average || product.rating) ? (reviewStats.average || product.rating).toFixed(1) : 'No rating'} <small>({(reviewStats.count || product.reviewCount || 0).toLocaleString()} {(reviewStats.count || product.reviewCount) === 1 ? 'review' : 'reviews'})</small></button>{product.popular && <span className="product-modal-popular"><Flame size={17} fill="currentColor" /> Popular Item</span>}</div>
           <p className="product-modal-description product-modal-animate" id="product-modal-description">{product.detailDescription || product.description}</p>
-          <div className="product-modal-price product-modal-animate"><strong>₹{product.price.toLocaleString('en-IN')}</strong>{product.oldPrice && <del>₹{product.oldPrice.toLocaleString('en-IN')}</del>}{discount && <span>{discount}% OFF</span>}</div>
+          <div className="product-modal-price product-modal-animate"><strong>₹{customizedPrice.toLocaleString('en-IN')}</strong>{product.oldPrice && <del>₹{product.oldPrice.toLocaleString('en-IN')}</del>}{discount && <span>{discount}% OFF</span>}</div>
+          <section className="pizza-customizer product-modal-animate" aria-label="Customize your pizza">
+            <label>Size<select value={size} onChange={(event) => setSize(event.target.value)}>{Object.entries(sizePrices).map(([name, extra]) => <option key={name} value={name}>{name}{extra ? ` (+₹${extra})` : ''}</option>)}</select></label>
+            <label>Crust<select value={crust} onChange={(event) => setCrust(event.target.value)}>{Object.entries(crustPrices).map(([name, extra]) => <option key={name} value={name}>{name}{extra ? ` (+₹${extra})` : ''}</option>)}</select></label>
+            <fieldset><legend>Extra toppings</legend><div>{Object.entries(toppingPrices).map(([name, price]) => <label key={name}><input type="checkbox" checked={toppings.includes(name)} onChange={(event) => setToppings((current) => event.target.checked ? [...current, name] : current.filter((item) => item !== name))}/>{name} <small>+₹{price}</small></label>)}</div></fieldset>
+            <label>Spice level<select value={spice} onChange={(event) => setSpice(event.target.value)}><option>Mild</option><option>Medium</option><option>Hot</option></select></label>
+          </section>
           <div className="product-modal-quantity product-modal-animate"><strong>Quantity</strong><div><button type="button" onClick={() => changeQuantity(-1)} aria-label="Decrease quantity" disabled={quantity === 1}><Minus size={17} /></button><output ref={quantityRef} aria-live="polite" aria-label="Selected quantity">{quantity}</output><button ref={plusRef} type="button" onClick={() => changeQuantity(1)} aria-label="Increase quantity"><Plus size={18} /></button></div><small>{quantityInCart > 0 ? `${quantityInCart} already in your cart` : ''}</small></div>
-          <div className="product-modal-add-wrap product-modal-animate"><button ref={addButtonRef} type="button" className={`product-modal-add ${added ? 'is-added' : ''}`} onClick={addProduct}><span>{added ? <Check size={20} /> : <ShoppingCart size={20} />}</span>{added ? 'Added to Cart' : 'Add to Cart'}</button></div>
+          <div className="product-modal-add-wrap product-modal-animate"><button ref={addButtonRef} type="button" className={`product-modal-add ${added ? 'is-added' : ''}`} onClick={addProduct} disabled={product.available === false}><span>{added ? <Check size={20} /> : <ShoppingCart size={20} />}</span>{product.available === false ? 'Out of stock' : added ? 'Added to Cart' : 'Add to Cart'}</button></div>
           <div className="product-modal-detail product-modal-animate"><span className="product-modal-detail-icon ingredients"><Leaf size={20} /></span><div><strong>Ingredients</strong><p>{product.ingredients?.length ? product.ingredients.join(', ') : 'Please ask the restaurant for ingredient details.'}</p></div></div>
           <div className="product-modal-detail product-modal-animate"><span className="product-modal-detail-icon allergens"><AlertCircle size={19} /></span><div><strong>Allergen Information</strong><p>{product.allergens || 'Allergen details are not available. Please ask the restaurant before ordering.'}</p></div></div>
           <CustomerReviews key={product.id} productId={product.id} reduceMotion={reduceMotion} onStatsChange={setReviewStats} demoStats={product.reviewCount ? { average: product.rating, count: product.reviewCount, distribution: [{ stars: 5, count: 90 }, { stars: 4, count: 26 }, { stars: 3, count: 9 }, { stars: 2, count: 2 }, { stars: 1, count: 1 }] } : null} />

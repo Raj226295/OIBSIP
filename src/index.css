@@ -9,19 +9,19 @@
 :root {
   font-family: 'DM Sans', sans-serif;
   color: #161a23;
-  background: #f7f8fa;
+  background: #faf6ef;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-optical-sizing: auto;
   font-weight: 400;
-  --ink: #161a23;
+  --ink: #252019;
   --muted: oklch(0.97 0 0);
   --soft: #8993a3;
-  --line: #e9edf2;
-  --orange: #ff6200;
-  --orange-dark: #eb5700;
-  --orange-pale: #fff4eb;
+  --line: #e9dfd2;
+  --orange: #c9472d;
+  --orange-dark: #a93622;
+  --orange-pale: #fff0e8;
   --green: #159447;
   --shadow: 0 8px 22px rgba(25, 34, 50, .045);
   --background: oklch(1 0 0);
